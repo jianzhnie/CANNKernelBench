@@ -418,6 +418,60 @@ void cann_bench_rope_f32(GM_ADDR query, GM_ADDR key, GM_ADDR cosine,
     }
 }
 
+extern "C" [[bisheng::core_ratio(0, 1)]] __global__ __aicore__
+void cann_bench_cummin_f32(GM_ADDR input, GM_ADDR output, GM_ADDR indices,
+                            uint32_t rows, uint32_t width) {
+    if ASCEND_IS_AIC {
+        return;
+    }
+    auto input_values = reinterpret_cast<__gm__ float *>(input);
+    auto output_values = reinterpret_cast<__gm__ float *>(output);
+    auto index_values = reinterpret_cast<__gm__ int64_t *>(indices);
+    for (uint32_t row = 0; row < rows; ++row) {
+        uint32_t base = row * width;
+        float best = input_values[base];
+        int64_t best_index = 0;
+        output_values[base] = best;
+        index_values[base] = best_index;
+        for (uint32_t column = 1; column < width; ++column) {
+            float candidate = input_values[base + column];
+            if (candidate <= best) {
+                best = candidate;
+                best_index = column;
+            }
+            output_values[base + column] = best;
+            index_values[base + column] = best_index;
+        }
+    }
+}
+
+extern "C" [[bisheng::core_ratio(0, 1)]] __global__ __aicore__
+void cann_bench_cummin_i32(GM_ADDR input, GM_ADDR output, GM_ADDR indices,
+                            uint32_t rows, uint32_t width) {
+    if ASCEND_IS_AIC {
+        return;
+    }
+    auto input_values = reinterpret_cast<__gm__ int32_t *>(input);
+    auto output_values = reinterpret_cast<__gm__ int32_t *>(output);
+    auto index_values = reinterpret_cast<__gm__ int64_t *>(indices);
+    for (uint32_t row = 0; row < rows; ++row) {
+        uint32_t base = row * width;
+        int32_t best = input_values[base];
+        int64_t best_index = 0;
+        output_values[base] = best;
+        index_values[base] = best_index;
+        for (uint32_t column = 1; column < width; ++column) {
+            int32_t candidate = input_values[base + column];
+            if (candidate <= best) {
+                best = candidate;
+                best_index = column;
+            }
+            output_values[base + column] = best;
+            index_values[base + column] = best_index;
+        }
+    }
+}
+
 // Stable FP32 softmax for a packed two-dimensional [rows, width] tensor.
 // The row width is bounded by the vector buffer size by the Python launcher.
 extern "C" [[bisheng::core_ratio(0, 1)]] __global__ __aicore__
@@ -587,6 +641,20 @@ extern "C" int launch_rope_f32(void* stream, uint32_t grid, uint8_t* query,
     cann_bench_rope_f32<<<grid, nullptr, stream>>>(
         query, key, cosine, sine, query_output, key_output, batch, sequence,
         heads, dimension, layout, interleaved);
+    return aclrtPeekAtLastError(ACL_RT_THREAD_LEVEL);
+}
+
+extern "C" int launch_cummin_f32(void* stream, uint32_t grid, uint8_t* input,
+                                  uint8_t* output, uint8_t* indices,
+                                  uint32_t rows, uint32_t width) {
+    cann_bench_cummin_f32<<<grid, nullptr, stream>>>(input, output, indices, rows, width);
+    return aclrtPeekAtLastError(ACL_RT_THREAD_LEVEL);
+}
+
+extern "C" int launch_cummin_i32(void* stream, uint32_t grid, uint8_t* input,
+                                  uint8_t* output, uint8_t* indices,
+                                  uint32_t rows, uint32_t width) {
+    cann_bench_cummin_i32<<<grid, nullptr, stream>>>(input, output, indices, rows, width);
     return aclrtPeekAtLastError(ACL_RT_THREAD_LEVEL);
 }
 

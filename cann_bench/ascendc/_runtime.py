@@ -11,7 +11,7 @@ from .._operator_catalog import ALL_OPERATORS
 
 BACKEND_NAME = "ascendc"
 SUPPORTED_OPERATORS = ALL_OPERATORS
-NATIVE_OPERATORS = ("apply_rotary_pos_emb", "arg_max", "exp", "gather", "gcd", "kv_cache_append", "scatter", "softmax", "strided_slice", "swi_glu", "top_k", "transpose", "unsorted_segment_sum")
+NATIVE_OPERATORS = ("apply_rotary_pos_emb", "arg_max", "cummin", "exp", "gather", "gcd", "kv_cache_append", "scatter", "softmax", "strided_slice", "swi_glu", "top_k", "transpose", "unsorted_segment_sum")
 COMPOSITE_OPERATORS = tuple(
     operator_name for operator_name in ALL_OPERATORS if operator_name not in NATIVE_OPERATORS
 )

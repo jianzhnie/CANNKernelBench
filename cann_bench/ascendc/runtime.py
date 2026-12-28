@@ -164,6 +164,14 @@ def load_library() -> ctypes.CDLL:
     ]
     library.launch_rope_f32.argtypes = rope_arguments
     library.launch_rope_f32.restype = ctypes.c_int
+    cummin_arguments = [
+        ctypes.c_void_p, ctypes.c_uint32, ctypes.c_void_p, ctypes.c_void_p,
+        ctypes.c_void_p, ctypes.c_uint32, ctypes.c_uint32,
+    ]
+    library.launch_cummin_f32.argtypes = cummin_arguments
+    library.launch_cummin_f32.restype = ctypes.c_int
+    library.launch_cummin_i32.argtypes = cummin_arguments
+    library.launch_cummin_i32.restype = ctypes.c_int
     return library
 
 
@@ -545,3 +553,31 @@ def launch_rope(
     if status != 0:
         raise RuntimeError(f"Ascend C RoPE launch failed with status {status}")
     return query_output.to(query.dtype), key_output.to(key.dtype)
+
+
+def launch_cummin(input_values: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
+    """Launch the Ascend C row-wise cumulative minimum kernel."""
+    if input_values.ndim < 1:
+        raise ValueError("Ascend C cummin expects a non-scalar tensor")
+    width = input_values.shape[-1]
+    rows = input_values.numel() // width
+    values = input_values.contiguous()
+    output_values = torch.empty_like(values)
+    output_indices = torch.empty(values.shape, dtype=torch.int64, device=values.device)
+    stream = stream_pointer(values)
+    if values.dtype == torch.int32:
+        status = load_library().launch_cummin_i32(
+            stream, 1, values.data_ptr(), output_values.data_ptr(), output_indices.data_ptr(), rows, width,
+        )
+    elif values.dtype in (torch.float16, torch.bfloat16, torch.float32):
+        values = values.float().contiguous()
+        output_float = torch.empty_like(values)
+        status = load_library().launch_cummin_f32(
+            stream, 1, values.data_ptr(), output_float.data_ptr(), output_indices.data_ptr(), rows, width,
+        )
+        output_values = output_float.to(input_values.dtype)
+    else:
+        raise TypeError("Ascend C cummin supports float16, bfloat16, float32, and int32")
+    if status != 0:
+        raise RuntimeError(f"Ascend C cummin launch failed with status {status}")
+    return output_values, output_indices
