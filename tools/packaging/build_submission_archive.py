@@ -20,7 +20,7 @@ def create_submission_archive(output_path: Path) -> Path:
     ) as temporary_directory:
         stage_root = Path(temporary_directory) / outer_name
         stage_root.mkdir(parents=True)
-        for entry_name in ("setup.py", "build.sh", "cann_bench"):
+        for entry_name in ("setup.py", "build.sh", "pyproject.toml", "README.md", "cann_bench"):
             source_entry = source_path / entry_name
             target_entry = stage_root / entry_name
             if source_entry.is_dir():
