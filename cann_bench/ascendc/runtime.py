@@ -119,6 +119,14 @@ def load_library() -> ctypes.CDLL:
     library.launch_gather_f32_dim0.restype = ctypes.c_int
     library.launch_gather_i32_dim0.argtypes = gather_arguments
     library.launch_gather_i32_dim0.restype = ctypes.c_int
+    slice_arguments = [
+        ctypes.c_void_p, ctypes.c_uint32, ctypes.c_void_p, ctypes.c_void_p,
+        ctypes.c_uint32, ctypes.c_uint32, ctypes.c_uint32,
+    ]
+    library.launch_strided_slice_f32.argtypes = slice_arguments
+    library.launch_strided_slice_f32.restype = ctypes.c_int
+    library.launch_strided_slice_i32.argtypes = slice_arguments
+    library.launch_strided_slice_i32.restype = ctypes.c_int
     return library
 
 
@@ -311,3 +319,36 @@ def launch_gather_dim0(input_values: torch.Tensor, indices: torch.Tensor) -> tor
     if status != 0:
         raise RuntimeError(f"Ascend C gather launch failed with status {status}")
     return output_values.to(input_values.dtype).reshape(indices.shape)
+
+
+def launch_strided_slice_1d(
+    input_values: torch.Tensor, begin: int, end: int, stride: int
+) -> torch.Tensor:
+    """Launch the scalar Ascend C positive-stride 1D slice kernel."""
+    if input_values.ndim != 1 or stride <= 0:
+        raise ValueError("Ascend C strided_slice expects a 1D positive stride")
+    start, stop, step = slice(begin, end, stride).indices(input_values.shape[0])
+    output_count = len(range(start, stop, step))
+    output_values = torch.empty(output_count, dtype=input_values.dtype, device=input_values.device)
+    if output_count == 0:
+        return output_values
+    grid = 1
+    stream = stream_pointer(input_values)
+    if input_values.dtype == torch.int32:
+        status = load_library().launch_strided_slice_i32(
+            stream, grid, input_values.data_ptr(), output_values.data_ptr(),
+            output_count, start, step,
+        )
+    elif input_values.dtype in (torch.float16, torch.bfloat16, torch.float32):
+        values = input_values.float().contiguous()
+        output_float = torch.empty(output_count, dtype=torch.float32, device=input_values.device)
+        status = load_library().launch_strided_slice_f32(
+            stream, grid, values.data_ptr(), output_float.data_ptr(),
+            output_count, start, step,
+        )
+        output_values = output_float.to(input_values.dtype)
+    else:
+        raise TypeError("Ascend C strided_slice supports float16, bfloat16, float32, and int32")
+    if status != 0:
+        raise RuntimeError(f"Ascend C strided_slice launch failed with status {status}")
+    return output_values

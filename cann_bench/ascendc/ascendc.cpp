@@ -189,6 +189,36 @@ void cann_bench_gather_i32_dim0(GM_ADDR input, GM_ADDR indices, GM_ADDR output,
     }
 }
 
+extern "C" [[bisheng::core_ratio(0, 1)]] __global__ __aicore__
+void cann_bench_strided_slice_f32(GM_ADDR input, GM_ADDR output,
+                                   uint32_t output_count, uint32_t begin,
+                                   uint32_t stride) {
+    if ASCEND_IS_AIC {
+        return;
+    }
+    auto input_values = reinterpret_cast<__gm__ float *>(input);
+    auto output_values = reinterpret_cast<__gm__ float *>(output);
+    for (uint32_t index = AscendC::GetBlockIdx(); index < output_count;
+         index += AscendC::GetBlockNum()) {
+        output_values[index] = input_values[begin + index * stride];
+    }
+}
+
+extern "C" [[bisheng::core_ratio(0, 1)]] __global__ __aicore__
+void cann_bench_strided_slice_i32(GM_ADDR input, GM_ADDR output,
+                                   uint32_t output_count, uint32_t begin,
+                                   uint32_t stride) {
+    if ASCEND_IS_AIC {
+        return;
+    }
+    auto input_values = reinterpret_cast<__gm__ int32_t *>(input);
+    auto output_values = reinterpret_cast<__gm__ int32_t *>(output);
+    for (uint32_t index = AscendC::GetBlockIdx(); index < output_count;
+         index += AscendC::GetBlockNum()) {
+        output_values[index] = input_values[begin + index * stride];
+    }
+}
+
 // Stable FP32 softmax for a packed two-dimensional [rows, width] tensor.
 // The row width is bounded by the vector buffer size by the Python launcher.
 extern "C" [[bisheng::core_ratio(0, 1)]] __global__ __aicore__
@@ -273,6 +303,24 @@ extern "C" int launch_gather_i32_dim0(void* stream, uint32_t grid,
                                         uint32_t columns) {
     cann_bench_gather_i32_dim0<<<grid, nullptr, stream>>>(
         input, indices, output, output_rows, columns);
+    return aclrtPeekAtLastError(ACL_RT_THREAD_LEVEL);
+}
+
+extern "C" int launch_strided_slice_f32(void* stream, uint32_t grid,
+                                          uint8_t* input, uint8_t* output,
+                                          uint32_t output_count, uint32_t begin,
+                                          uint32_t stride) {
+    cann_bench_strided_slice_f32<<<grid, nullptr, stream>>>(
+        input, output, output_count, begin, stride);
+    return aclrtPeekAtLastError(ACL_RT_THREAD_LEVEL);
+}
+
+extern "C" int launch_strided_slice_i32(void* stream, uint32_t grid,
+                                          uint8_t* input, uint8_t* output,
+                                          uint32_t output_count, uint32_t begin,
+                                          uint32_t stride) {
+    cann_bench_strided_slice_i32<<<grid, nullptr, stream>>>(
+        input, output, output_count, begin, stride);
     return aclrtPeekAtLastError(ACL_RT_THREAD_LEVEL);
 }
 
