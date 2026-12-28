@@ -219,6 +219,48 @@ void cann_bench_strided_slice_i32(GM_ADDR input, GM_ADDR output,
     }
 }
 
+extern "C" [[bisheng::core_ratio(0, 1)]] __global__ __aicore__
+void cann_bench_scatter_f32_dim0(GM_ADDR data, GM_ADDR indices, GM_ADDR updates,
+                                  GM_ADDR output, uint32_t data_count,
+                                  uint32_t update_count) {
+    if ASCEND_IS_AIC {
+        return;
+    }
+    auto data_values = reinterpret_cast<__gm__ float *>(data);
+    auto index_values = reinterpret_cast<__gm__ int32_t *>(indices);
+    auto update_values = reinterpret_cast<__gm__ float *>(updates);
+    auto output_values = reinterpret_cast<__gm__ float *>(output);
+    for (uint32_t index = AscendC::GetBlockIdx(); index < data_count;
+         index += AscendC::GetBlockNum()) {
+        output_values[index] = data_values[index];
+    }
+    for (uint32_t index = AscendC::GetBlockIdx(); index < update_count;
+         index += AscendC::GetBlockNum()) {
+        output_values[static_cast<uint32_t>(index_values[index])] = update_values[index];
+    }
+}
+
+extern "C" [[bisheng::core_ratio(0, 1)]] __global__ __aicore__
+void cann_bench_scatter_i32_dim0(GM_ADDR data, GM_ADDR indices, GM_ADDR updates,
+                                  GM_ADDR output, uint32_t data_count,
+                                  uint32_t update_count) {
+    if ASCEND_IS_AIC {
+        return;
+    }
+    auto data_values = reinterpret_cast<__gm__ int32_t *>(data);
+    auto index_values = reinterpret_cast<__gm__ int32_t *>(indices);
+    auto update_values = reinterpret_cast<__gm__ int32_t *>(updates);
+    auto output_values = reinterpret_cast<__gm__ int32_t *>(output);
+    for (uint32_t index = AscendC::GetBlockIdx(); index < data_count;
+         index += AscendC::GetBlockNum()) {
+        output_values[index] = data_values[index];
+    }
+    for (uint32_t index = AscendC::GetBlockIdx(); index < update_count;
+         index += AscendC::GetBlockNum()) {
+        output_values[static_cast<uint32_t>(index_values[index])] = update_values[index];
+    }
+}
+
 // Stable FP32 softmax for a packed two-dimensional [rows, width] tensor.
 // The row width is bounded by the vector buffer size by the Python launcher.
 extern "C" [[bisheng::core_ratio(0, 1)]] __global__ __aicore__
@@ -321,6 +363,24 @@ extern "C" int launch_strided_slice_i32(void* stream, uint32_t grid,
                                           uint32_t stride) {
     cann_bench_strided_slice_i32<<<grid, nullptr, stream>>>(
         input, output, output_count, begin, stride);
+    return aclrtPeekAtLastError(ACL_RT_THREAD_LEVEL);
+}
+
+extern "C" int launch_scatter_f32_dim0(void* stream, uint32_t grid,
+                                         uint8_t* data, uint8_t* indices,
+                                         uint8_t* updates, uint8_t* output,
+                                         uint32_t data_count, uint32_t update_count) {
+    cann_bench_scatter_f32_dim0<<<grid, nullptr, stream>>>(
+        data, indices, updates, output, data_count, update_count);
+    return aclrtPeekAtLastError(ACL_RT_THREAD_LEVEL);
+}
+
+extern "C" int launch_scatter_i32_dim0(void* stream, uint32_t grid,
+                                         uint8_t* data, uint8_t* indices,
+                                         uint8_t* updates, uint8_t* output,
+                                         uint32_t data_count, uint32_t update_count) {
+    cann_bench_scatter_i32_dim0<<<grid, nullptr, stream>>>(
+        data, indices, updates, output, data_count, update_count);
     return aclrtPeekAtLastError(ACL_RT_THREAD_LEVEL);
 }
 

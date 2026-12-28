@@ -127,6 +127,14 @@ def load_library() -> ctypes.CDLL:
     library.launch_strided_slice_f32.restype = ctypes.c_int
     library.launch_strided_slice_i32.argtypes = slice_arguments
     library.launch_strided_slice_i32.restype = ctypes.c_int
+    scatter_arguments = [
+        ctypes.c_void_p, ctypes.c_uint32, ctypes.c_void_p, ctypes.c_void_p,
+        ctypes.c_void_p, ctypes.c_void_p, ctypes.c_uint32, ctypes.c_uint32,
+    ]
+    library.launch_scatter_f32_dim0.argtypes = scatter_arguments
+    library.launch_scatter_f32_dim0.restype = ctypes.c_int
+    library.launch_scatter_i32_dim0.argtypes = scatter_arguments
+    library.launch_scatter_i32_dim0.restype = ctypes.c_int
     return library
 
 
@@ -351,4 +359,41 @@ def launch_strided_slice_1d(
         raise TypeError("Ascend C strided_slice supports float16, bfloat16, float32, and int32")
     if status != 0:
         raise RuntimeError(f"Ascend C strided_slice launch failed with status {status}")
+    return output_values
+
+
+def launch_scatter_1d(
+    data: torch.Tensor, indices: torch.Tensor, updates: torch.Tensor
+) -> torch.Tensor:
+    """Launch the scalar Ascend C update-only scatter kernel for 1D tensors."""
+    if data.ndim != 1 or indices.ndim != 1 or updates.ndim != 1:
+        raise ValueError("Ascend C scatter expects 1D data, indices, and updates")
+    if indices.numel() != updates.numel():
+        raise ValueError("Ascend C scatter indices and updates must have equal lengths")
+    index_values = indices.to(torch.int32).contiguous()
+    data_count = data.numel()
+    update_count = indices.numel()
+    output_values = torch.empty_like(data)
+    if data_count == 0:
+        return output_values
+    grid = 1
+    stream = stream_pointer(data)
+    if data.dtype == torch.int32:
+        status = load_library().launch_scatter_i32_dim0(
+            stream, grid, data.data_ptr(), index_values.data_ptr(), updates.data_ptr(),
+            output_values.data_ptr(), data_count, update_count,
+        )
+    elif data.dtype in (torch.float16, torch.bfloat16, torch.float32):
+        data_values = data.float().contiguous()
+        update_values = updates.float().contiguous()
+        output_float = torch.empty_like(data_values)
+        status = load_library().launch_scatter_f32_dim0(
+            stream, grid, data_values.data_ptr(), index_values.data_ptr(),
+            update_values.data_ptr(), output_float.data_ptr(), data_count, update_count,
+        )
+        output_values = output_float.to(data.dtype)
+    else:
+        raise TypeError("Ascend C scatter supports float16, bfloat16, float32, and int32")
+    if status != 0:
+        raise RuntimeError(f"Ascend C scatter launch failed with status {status}")
     return output_values
