@@ -1,120 +1,42 @@
-"""Standalone PyTorch reference route for every official CANNBench operator."""
+"""Standalone PyTorch reference route for every official CANNBench operator.
 
-from .elementwise import exp, swi_glu
-from .fused import apply_rotary_pos_emb, image_resize_normalize
-from .geometry import gcd, grid_sampler_3d
-from .indexing import gather, scatter, unsorted_segment_sum
-from .losses import cross_entropy_loss
-from .reductions import arg_max, cummin, dynamic_quant, rms_norm, softmax
+Reference modules are loaded on demand so catalog and tooling imports stay
+usable before PyTorch is installed.
+"""
 
-__all__ = [
-    "apply_rotary_pos_emb",
-    "arg_max",
-    "cross_entropy_loss",
-    "cummin",
-    "dynamic_quant",
-    "exp",
-    "gather",
-    "gcd",
-    "grid_sampler_3d",
-    "image_resize_normalize",
-    "rms_norm",
-    "scatter",
-    "softmax",
-    "swi_glu",
-    "unsorted_segment_sum",
-]
+from __future__ import annotations
 
-from .add_rms_norm_dynamic_quant import add_rms_norm_dynamic_quant
-from .aggregate_hidden import aggregate_hidden
-from .aggregate_hidden_grad import aggregate_hidden_grad
-from .categorical_embedding_bag import categorical_embedding_bag
-from .conv_2d import conv_2d
-from .conv_3d_backprop_filter import conv_3d_backprop_filter
-from .depthwise_conv_2d import depthwise_conv_2d
-from .dequant_swiglu_quant import dequant_swiglu_quant
-from .dilation_2d import dilation_2d
-from .embedding_hash_table_lookup_or_insert import embedding_hash_table_lookup_or_insert
-from .engram_gate_fusion import engram_gate_fusion
-from .grouped_matmul import grouped_matmul
-from .kv_cache_append import kv_cache_append
-from .mhc_post_grad import mhc_post_grad
-from .mhc_sinkhorn import mhc_sinkhorn
-from .moe_gating_top_k_softmax import moe_gating_top_k_softmax
-from .moe_re_routing import moe_re_routing
-from .nms import nms
-from .q4_0_dequant_matmul import q4_0_dequant_matmul
-from .quant_matmul import quant_matmul
-from .roi_align import roi_align
-from .scatter_block_update import scatter_block_update
-from .strided_slice import strided_slice
-from .top_k import top_k
-from .transpose import transpose
-from .unique import unique
-from .weight_quant_batch_matmul import weight_quant_batch_matmul
-from .attention_residual import attention_residual
-from .dynamic_mx_quant import dynamic_mx_quant
-from .fft_conv import fft_conv
-from .flash_attention_score_grad_enhance import flash_attention_score_grad_enhance
-from .fused_causal_conv1d import fused_causal_conv1d
-from .gqa import gqa
-from .grouped_matmul_swiglu_quant import grouped_matmul_swiglu_quant
-from .linear_cross_entropy import linear_cross_entropy
-from .lstm import lstm
-from .mla import mla
-from .mla_prolog import mla_prolog
-from .selective_scan import selective_scan
-from .sparse_flash_attention import sparse_flash_attention
-from .compressed_sparse_attention_core import compressed_sparse_attention_core
-from .kimi_delta_attention import kimi_delta_attention
-from .lact_ttt_chunk import lact_ttt_chunk
-from .sparse_lightning_indexer_grad_kl_loss_enhance import sparse_lightning_indexer_grad_kl_loss_enhance
-from .tensor_program_vm import tensor_program_vm
+import importlib
+from types import ModuleType
+from typing import Any
 
-__all__.extend([
-    "add_rms_norm_dynamic_quant",
-    "aggregate_hidden",
-    "aggregate_hidden_grad",
-    "categorical_embedding_bag",
-    "conv_2d",
-    "conv_3d_backprop_filter",
-    "depthwise_conv_2d",
-    "dequant_swiglu_quant",
-    "dilation_2d",
-    "embedding_hash_table_lookup_or_insert",
-    "engram_gate_fusion",
-    "grouped_matmul",
-    "kv_cache_append",
-    "mhc_post_grad",
-    "mhc_sinkhorn",
-    "moe_gating_top_k_softmax",
-    "moe_re_routing",
-    "nms",
-    "q4_0_dequant_matmul",
-    "quant_matmul",
-    "roi_align",
-    "scatter_block_update",
-    "strided_slice",
-    "top_k",
-    "transpose",
-    "unique",
-    "weight_quant_batch_matmul",
-    "attention_residual",
-    "dynamic_mx_quant",
-    "fft_conv",
-    "flash_attention_score_grad_enhance",
-    "fused_causal_conv1d",
-    "gqa",
-    "grouped_matmul_swiglu_quant",
-    "linear_cross_entropy",
-    "lstm",
-    "mla",
-    "mla_prolog",
-    "selective_scan",
-    "sparse_flash_attention",
-    "compressed_sparse_attention_core",
-    "kimi_delta_attention",
-    "lact_ttt_chunk",
-    "sparse_lightning_indexer_grad_kl_loss_enhance",
-    "tensor_program_vm",
-])
+from .._operator_catalog import ALL_OPERATORS
+from .._operator_modules import OPERATOR_MODULES
+
+
+def get_operator(operator_name: str) -> Any:
+    """Resolve one reference implementation on first use."""
+
+    if operator_name not in OPERATOR_MODULES:
+        raise KeyError(f"unknown CANNKernelBench operator: {operator_name}")
+    module: ModuleType = importlib.import_module(
+        f".{OPERATOR_MODULES[operator_name]}", __name__
+    )
+    operation = getattr(module, operator_name)
+    if not callable(operation):  # pragma: no cover - protects catalog drift
+        raise TypeError(f"{module.__name__}.{operator_name} is not callable")
+    globals()[operator_name] = operation
+    return operation
+
+
+def __getattr__(name: str) -> Any:
+    if name in OPERATOR_MODULES:
+        return get_operator(name)
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+
+def __dir__() -> list[str]:
+    return sorted(set(globals()) | set(ALL_OPERATORS))
+
+
+__all__ = [*ALL_OPERATORS]
