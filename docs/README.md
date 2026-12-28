@@ -18,11 +18,12 @@ docs/
 | 文档 | 内容 |
 | --- | --- |
 | [全流程指南](guides/cannbench_workflow_guide.md) | 从读规格、写算子、打包提交到评分与榜单对比的端到端流程 |
+| [项目结构](guides/project_structure.md) | 目录职责、延迟导入入口和新增算子约定 |
 | [提交流程手册](guides/cannbench_submission_guide.md) | wheel 构建、提交字段、阶段轮询与 `compile_rc_1` 失败诊断 |
 | [CLI 接入指南](guides/cannbench_cli_guide.md) | 用 Bash 与 `curl` 调 REST API 完成提交与轮询 |
 | [MCP 接入指南](guides/cannbench_mcp_guide.md) | 面向 AI Agent 的 `submit_kernel` 等工具接入方式 |
 | [CANNBot 调研指南](guides/cannbot_survey_guide.md) | CANNBot 生态、知识库与 RSI 能力全景 |
-| [910C Agent Skills 与 RSI 指南](guides/cannkernelbench_910c_agent_skills_and_rsi_guide.md) | ForgeKernel、KDA、CANNBot 在 Ascend 910C 上的复用方案和自动化流程 |
+| [910C Agent Skills 与 RSI 指南](guides/cannkernelbench_910c_agent_skills_and_rsi_guide.md) | ForgeKernel、KDA、CANNBot 在 Ascend 910C 上的复用方案和 RSI 自动化流程 |
 
 ## 平台规则 · platform/
 
