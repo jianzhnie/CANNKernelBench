@@ -472,6 +472,36 @@ void cann_bench_cummin_i32(GM_ADDR input, GM_ADDR output, GM_ADDR indices,
     }
 }
 
+extern "C" [[bisheng::core_ratio(0, 1)]] __global__ __aicore__
+void cann_bench_dynamic_quant_f32(GM_ADDR input, GM_ADDR output, GM_ADDR scales,
+                                  uint32_t rows, uint32_t width) {
+    if ASCEND_IS_AIC {
+        return;
+    }
+    auto x = reinterpret_cast<__gm__ float *>(input);
+    auto q = reinterpret_cast<__gm__ int8_t *>(output);
+    auto s = reinterpret_cast<__gm__ float *>(scales);
+    for (uint32_t row = 0; row < rows; ++row) {
+        uint32_t base = row * width;
+        float maximum = 0.0f;
+        for (uint32_t col = 0; col < width; ++col) {
+            float value = x[base + col];
+            float absolute = value < 0.0f ? -value : value;
+            if (absolute > maximum) maximum = absolute;
+        }
+        float scale = maximum > 1.0e-12f ? maximum / 127.0f : 1.0e-12f / 127.0f;
+        s[row] = scale;
+        for (uint32_t col = 0; col < width; ++col) {
+            float scaled = x[base + col] / scale;
+            int32_t rounded = scaled >= 0.0f ? static_cast<int32_t>(scaled + 0.5f)
+                                             : static_cast<int32_t>(scaled - 0.5f);
+            if (rounded > 127) rounded = 127;
+            if (rounded < -128) rounded = -128;
+            q[base + col] = static_cast<int8_t>(rounded);
+        }
+    }
+}
+
 // Stable FP32 softmax for a packed two-dimensional [rows, width] tensor.
 // The row width is bounded by the vector buffer size by the Python launcher.
 extern "C" [[bisheng::core_ratio(0, 1)]] __global__ __aicore__
@@ -655,6 +685,13 @@ extern "C" int launch_cummin_i32(void* stream, uint32_t grid, uint8_t* input,
                                   uint8_t* output, uint8_t* indices,
                                   uint32_t rows, uint32_t width) {
     cann_bench_cummin_i32<<<grid, nullptr, stream>>>(input, output, indices, rows, width);
+    return aclrtPeekAtLastError(ACL_RT_THREAD_LEVEL);
+}
+
+extern "C" int launch_dynamic_quant_f32(void* stream, uint32_t grid, uint8_t* input,
+                                          uint8_t* output, uint8_t* scales,
+                                          uint32_t rows, uint32_t width) {
+    cann_bench_dynamic_quant_f32<<<grid, nullptr, stream>>>(input, output, scales, rows, width);
     return aclrtPeekAtLastError(ACL_RT_THREAD_LEVEL);
 }
 

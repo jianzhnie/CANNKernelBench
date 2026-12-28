@@ -22,11 +22,11 @@
 
 | 后端 | 原生实现 | composite / reference adapter | 缺失入口 |
 | --- | ---: | ---: | ---: |
-| Ascend C | 14 | 46 composite | 0 |
+| Ascend C | 15 | 45 composite | 0 |
 | TileLang | 5 | 55 | 0 |
 | Triton-Ascend | 23 | 37 composite | 0 |
 
-Triton-Ascend 当前 60 个算子均有独立模块和公开入口。23 个入口使用 Triton kernel，37 个入口使用独立 composite route 执行官方契约实现。Ascend C 当前 60 个算子均有独立模块和公开入口，其中 14 个入口使用 Ascend C kernel，46 个入口使用 composite route。`conv_2d`、`depthwise_conv_2d`、`q4_0_dequant_matmul`、`grid_sampler_3d`、`attention_residual` 和 `dynamic_mx_quant` 的少数边界路径使用 host correctness fallback，以保持冻结 CPU golden 的累加和舍入语义。composite route 保留后续 kernel 下沉点，不能等同于独立 C++ 或 Triton kernel。
+Triton-Ascend 当前 60 个算子均有独立模块和公开入口。23 个入口使用 Triton kernel，37 个入口使用独立 composite route 执行官方契约实现。Ascend C 当前 60 个算子均有独立模块和公开入口，其中 15 个入口使用 Ascend C kernel，45 个入口使用 composite route。`conv_2d`、`depthwise_conv_2d`、`q4_0_dequant_matmul`、`grid_sampler_3d`、`attention_residual` 和 `dynamic_mx_quant` 的少数边界路径使用 host correctness fallback，以保持冻结 CPU golden 的累加和舍入语义。composite route 保留后续 kernel 下沉点，不能等同于独立 C++ 或 Triton kernel。
 
 ## CPU 契约对拍
 
@@ -57,7 +57,7 @@ Triton-Ascend 当前 60 个算子均有独立模块和公开入口。23 个入�
 
 Level 1–2 官方 NPU precision gate 在 `max-elements=200000` 下通过，结果为 `pass=8, fail=0, skip=292`。新增 Ascend C softmax 直接覆盖了 FP32 行宽 1、7、17、128、2048 以及 FP16、BF16 行宽 17，最大误差分别为 `1.49e-8`、`6.10e-5` 和 `0`。RoPE native 路径覆盖两个 layout、两种 rotary mode 和三种浮点 dtype，FP32 最大误差为 `4.77e-7`。cummin native 路径覆盖重复最小值的索引规则和四种 dtype，值与索引均与 `torch.cummin` 一致。`grid_sampler_3d` 的 nearest 分支已按 float16 坐标和 round-to-even 规则对齐 golden。
 
-原生入口冒烟使用每个后端的首个官方 case，并将 5M 元素作为单例上限。Ascend C 结果为 `12 pass, 0 fail, 2 skip`，`apply_rotary_pos_emb` 和 `transpose` 首个官方 case 超过单例上限，RoPE 已用小尺寸、两个 layout 和两种 mode 直接完成 NPU 对拍。Triton-Ascend 结果为 `20 pass, 0 fail, 3 skip`，跳过项是首 case 超过上限的 `apply_rotary_pos_emb`、`linear_cross_entropy` 和 `transpose`。动态量化宽行路径允许 int8 输出按任务契约出现 ±1 的舍入差异，scale 仍按浮点阈值对拍。
+原生入口冒烟使用每个后端的首个官方 case，并将 5M 元素作为单例上限。Ascend C 结果为 `13 pass, 0 fail, 2 skip`，`apply_rotary_pos_emb` 和 `transpose` 首个官方 case 超过单例上限，RoPE 已用小尺寸、两个 layout 和两种 mode 直接完成 NPU 对拍。Triton-Ascend 结果为 `20 pass, 0 fail, 3 skip`，跳过项是首 case 超过上限的 `apply_rotary_pos_emb`、`linear_cross_entropy` 和 `transpose`。动态量化宽行路径允许 int8 输出按任务契约出现 ±1 的舍入差异，scale 仍按浮点阈值对拍。
 
 ## 已修复问题
 

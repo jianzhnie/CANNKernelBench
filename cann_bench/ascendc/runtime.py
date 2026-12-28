@@ -172,6 +172,9 @@ def load_library() -> ctypes.CDLL:
     library.launch_cummin_f32.restype = ctypes.c_int
     library.launch_cummin_i32.argtypes = cummin_arguments
     library.launch_cummin_i32.restype = ctypes.c_int
+    dynamic_arguments = [ctypes.c_void_p, ctypes.c_uint32, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_uint32, ctypes.c_uint32]
+    library.launch_dynamic_quant_f32.argtypes = dynamic_arguments
+    library.launch_dynamic_quant_f32.restype = ctypes.c_int
     return library
 
 
@@ -581,3 +584,14 @@ def launch_cummin(input_values: torch.Tensor) -> tuple[torch.Tensor, torch.Tenso
     if status != 0:
         raise RuntimeError(f"Ascend C cummin launch failed with status {status}")
     return output_values, output_indices
+
+
+def launch_dynamic_quant(input_values: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
+    values = input_values.float().contiguous()
+    width = values.shape[-1]
+    rows = values.numel() // width
+    output = torch.empty(values.shape, dtype=torch.int8, device=values.device)
+    scales = torch.empty(rows, dtype=torch.float32, device=values.device)
+    status = load_library().launch_dynamic_quant_f32(stream_pointer(values), 1, values.data_ptr(), output.data_ptr(), scales.data_ptr(), rows, width)
+    if status != 0: raise RuntimeError(f"Ascend C dynamic quant launch failed with status {status}")
+    return output, scales
