@@ -149,6 +149,13 @@ def load_library() -> ctypes.CDLL:
     ]
     library.launch_topk_f32_1d.argtypes = topk_arguments
     library.launch_topk_f32_1d.restype = ctypes.c_int
+    kv_arguments = [
+        ctypes.c_void_p, ctypes.c_uint32, ctypes.c_void_p, ctypes.c_void_p,
+        ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p,
+        ctypes.c_void_p, ctypes.c_uint32, ctypes.c_uint32, ctypes.c_uint32,
+    ]
+    library.launch_kv_cache_append_f32.argtypes = kv_arguments
+    library.launch_kv_cache_append_f32.restype = ctypes.c_int
     return library
 
 
@@ -461,3 +468,37 @@ def launch_topk_1d(
     if status != 0:
         raise RuntimeError(f"Ascend C top_k launch failed with status {status}")
     return output_float.to(input_values.dtype), output_indices
+
+
+def launch_kv_cache_append(
+    k_cache: torch.Tensor,
+    v_cache: torch.Tensor,
+    new_k: torch.Tensor,
+    new_v: torch.Tensor,
+    slot_mapping: torch.Tensor,
+) -> tuple[torch.Tensor, torch.Tensor]:
+    """Launch the scalar Ascend C paged KV-cache append kernel."""
+    if k_cache.ndim != 4 or v_cache.shape != k_cache.shape:
+        raise ValueError("Ascend C KV cache expects matching 4D caches")
+    if new_k.ndim != 3 or new_v.shape != new_k.shape or new_k.shape[1:] != k_cache.shape[2:]:
+        raise ValueError("Ascend C KV cache token shape is incompatible with the cache")
+    if slot_mapping.ndim != 1 or slot_mapping.shape[0] != new_k.shape[0]:
+        raise ValueError("Ascend C KV cache slot mapping must be [T]")
+    cache_count = k_cache.numel()
+    token_count = new_k.shape[0]
+    token_size = new_k.numel() // token_count
+    k_values = k_cache.float().contiguous()
+    v_values = v_cache.float().contiguous()
+    new_k_values = new_k.float().contiguous()
+    new_v_values = new_v.float().contiguous()
+    slots = slot_mapping.to(torch.int32).contiguous()
+    k_output = torch.empty_like(k_values)
+    v_output = torch.empty_like(v_values)
+    status = load_library().launch_kv_cache_append_f32(
+        stream_pointer(k_values), 1, k_values.data_ptr(), v_values.data_ptr(),
+        new_k_values.data_ptr(), new_v_values.data_ptr(), slots.data_ptr(),
+        k_output.data_ptr(), v_output.data_ptr(), cache_count, token_count, token_size,
+    )
+    if status != 0:
+        raise RuntimeError(f"Ascend C KV cache append launch failed with status {status}")
+    return k_output.to(k_cache.dtype), v_output.to(v_cache.dtype)

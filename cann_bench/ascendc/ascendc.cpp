@@ -349,6 +349,36 @@ void cann_bench_topk_f32_1d(GM_ADDR input, GM_ADDR output_values,
     }
 }
 
+extern "C" [[bisheng::core_ratio(0, 1)]] __global__ __aicore__
+void cann_bench_kv_cache_append_f32(GM_ADDR k_cache, GM_ADDR v_cache,
+                                     GM_ADDR new_k, GM_ADDR new_v,
+                                     GM_ADDR slot_mapping, GM_ADDR k_output,
+                                     GM_ADDR v_output, uint32_t cache_count,
+                                     uint32_t token_count, uint32_t token_size) {
+    if ASCEND_IS_AIC {
+        return;
+    }
+    auto k_cache_values = reinterpret_cast<__gm__ float *>(k_cache);
+    auto v_cache_values = reinterpret_cast<__gm__ float *>(v_cache);
+    auto new_k_values = reinterpret_cast<__gm__ float *>(new_k);
+    auto new_v_values = reinterpret_cast<__gm__ float *>(new_v);
+    auto slots = reinterpret_cast<__gm__ int32_t *>(slot_mapping);
+    auto k_output_values = reinterpret_cast<__gm__ float *>(k_output);
+    auto v_output_values = reinterpret_cast<__gm__ float *>(v_output);
+    for (uint32_t index = 0; index < cache_count; ++index) {
+        k_output_values[index] = k_cache_values[index];
+        v_output_values[index] = v_cache_values[index];
+    }
+    for (uint32_t token = 0; token < token_count; ++token) {
+        uint32_t destination = static_cast<uint32_t>(slots[token]) * token_size;
+        uint32_t source = token * token_size;
+        for (uint32_t offset = 0; offset < token_size; ++offset) {
+            k_output_values[destination + offset] = new_k_values[source + offset];
+            v_output_values[destination + offset] = new_v_values[source + offset];
+        }
+    }
+}
+
 // Stable FP32 softmax for a packed two-dimensional [rows, width] tensor.
 // The row width is bounded by the vector buffer size by the Python launcher.
 extern "C" [[bisheng::core_ratio(0, 1)]] __global__ __aicore__
@@ -495,6 +525,18 @@ extern "C" int launch_topk_f32_1d(void* stream, uint32_t grid, uint8_t* input,
                                     uint32_t count, uint32_t k, bool largest) {
     cann_bench_topk_f32_1d<<<grid, nullptr, stream>>>(
         input, output_values, output_indices, count, k, largest);
+    return aclrtPeekAtLastError(ACL_RT_THREAD_LEVEL);
+}
+
+extern "C" int launch_kv_cache_append_f32(void* stream, uint32_t grid,
+                                            uint8_t* k_cache, uint8_t* v_cache,
+                                            uint8_t* new_k, uint8_t* new_v,
+                                            uint8_t* slot_mapping, uint8_t* k_output,
+                                            uint8_t* v_output, uint32_t cache_count,
+                                            uint32_t token_count, uint32_t token_size) {
+    cann_bench_kv_cache_append_f32<<<grid, nullptr, stream>>>(
+        k_cache, v_cache, new_k, new_v, slot_mapping, k_output, v_output,
+        cache_count, token_count, token_size);
     return aclrtPeekAtLastError(ACL_RT_THREAD_LEVEL);
 }
 
