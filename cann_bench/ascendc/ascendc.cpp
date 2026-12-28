@@ -261,6 +261,58 @@ void cann_bench_scatter_i32_dim0(GM_ADDR data, GM_ADDR indices, GM_ADDR updates,
     }
 }
 
+extern "C" [[bisheng::core_ratio(0, 1)]] __global__ __aicore__
+void cann_bench_unsorted_segment_sum_f32(GM_ADDR data, GM_ADDR segment_ids,
+                                          GM_ADDR output, uint32_t rows,
+                                          uint32_t inner, uint32_t num_segments) {
+    if ASCEND_IS_AIC {
+        return;
+    }
+    auto data_values = reinterpret_cast<__gm__ float *>(data);
+    auto segment_values = reinterpret_cast<__gm__ int32_t *>(segment_ids);
+    auto output_values = reinterpret_cast<__gm__ float *>(output);
+    uint32_t output_count = num_segments * inner;
+    for (uint32_t index = AscendC::GetBlockIdx(); index < output_count;
+         index += AscendC::GetBlockNum()) {
+        output_values[index] = 0.0f;
+    }
+    for (uint32_t row = AscendC::GetBlockIdx(); row < rows;
+         row += AscendC::GetBlockNum()) {
+        uint32_t segment = static_cast<uint32_t>(segment_values[row]);
+        uint32_t output_offset = segment * inner;
+        uint32_t data_offset = row * inner;
+        for (uint32_t column = 0; column < inner; ++column) {
+            output_values[output_offset + column] += data_values[data_offset + column];
+        }
+    }
+}
+
+extern "C" [[bisheng::core_ratio(0, 1)]] __global__ __aicore__
+void cann_bench_unsorted_segment_sum_i32(GM_ADDR data, GM_ADDR segment_ids,
+                                          GM_ADDR output, uint32_t rows,
+                                          uint32_t inner, uint32_t num_segments) {
+    if ASCEND_IS_AIC {
+        return;
+    }
+    auto data_values = reinterpret_cast<__gm__ int32_t *>(data);
+    auto segment_values = reinterpret_cast<__gm__ int32_t *>(segment_ids);
+    auto output_values = reinterpret_cast<__gm__ int32_t *>(output);
+    uint32_t output_count = num_segments * inner;
+    for (uint32_t index = AscendC::GetBlockIdx(); index < output_count;
+         index += AscendC::GetBlockNum()) {
+        output_values[index] = 0;
+    }
+    for (uint32_t row = AscendC::GetBlockIdx(); row < rows;
+         row += AscendC::GetBlockNum()) {
+        uint32_t segment = static_cast<uint32_t>(segment_values[row]);
+        uint32_t output_offset = segment * inner;
+        uint32_t data_offset = row * inner;
+        for (uint32_t column = 0; column < inner; ++column) {
+            output_values[output_offset + column] += data_values[data_offset + column];
+        }
+    }
+}
+
 // Stable FP32 softmax for a packed two-dimensional [rows, width] tensor.
 // The row width is bounded by the vector buffer size by the Python launcher.
 extern "C" [[bisheng::core_ratio(0, 1)]] __global__ __aicore__
@@ -381,6 +433,24 @@ extern "C" int launch_scatter_i32_dim0(void* stream, uint32_t grid,
                                          uint32_t data_count, uint32_t update_count) {
     cann_bench_scatter_i32_dim0<<<grid, nullptr, stream>>>(
         data, indices, updates, output, data_count, update_count);
+    return aclrtPeekAtLastError(ACL_RT_THREAD_LEVEL);
+}
+
+extern "C" int launch_unsorted_segment_sum_f32(void* stream, uint32_t grid,
+                                                 uint8_t* data, uint8_t* segment_ids,
+                                                 uint8_t* output, uint32_t rows,
+                                                 uint32_t inner, uint32_t num_segments) {
+    cann_bench_unsorted_segment_sum_f32<<<grid, nullptr, stream>>>(
+        data, segment_ids, output, rows, inner, num_segments);
+    return aclrtPeekAtLastError(ACL_RT_THREAD_LEVEL);
+}
+
+extern "C" int launch_unsorted_segment_sum_i32(void* stream, uint32_t grid,
+                                                 uint8_t* data, uint8_t* segment_ids,
+                                                 uint8_t* output, uint32_t rows,
+                                                 uint32_t inner, uint32_t num_segments) {
+    cann_bench_unsorted_segment_sum_i32<<<grid, nullptr, stream>>>(
+        data, segment_ids, output, rows, inner, num_segments);
     return aclrtPeekAtLastError(ACL_RT_THREAD_LEVEL);
 }
 

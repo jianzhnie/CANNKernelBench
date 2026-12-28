@@ -135,6 +135,14 @@ def load_library() -> ctypes.CDLL:
     library.launch_scatter_f32_dim0.restype = ctypes.c_int
     library.launch_scatter_i32_dim0.argtypes = scatter_arguments
     library.launch_scatter_i32_dim0.restype = ctypes.c_int
+    segment_arguments = [
+        ctypes.c_void_p, ctypes.c_uint32, ctypes.c_void_p, ctypes.c_void_p,
+        ctypes.c_void_p, ctypes.c_uint32, ctypes.c_uint32, ctypes.c_uint32,
+    ]
+    library.launch_unsorted_segment_sum_f32.argtypes = segment_arguments
+    library.launch_unsorted_segment_sum_f32.restype = ctypes.c_int
+    library.launch_unsorted_segment_sum_i32.argtypes = segment_arguments
+    library.launch_unsorted_segment_sum_i32.restype = ctypes.c_int
     return library
 
 
@@ -396,4 +404,36 @@ def launch_scatter_1d(
         raise TypeError("Ascend C scatter supports float16, bfloat16, float32, and int32")
     if status != 0:
         raise RuntimeError(f"Ascend C scatter launch failed with status {status}")
+    return output_values
+
+
+def launch_unsorted_segment_sum(
+    data: torch.Tensor, segment_ids: torch.Tensor, num_segments: int
+) -> torch.Tensor:
+    """Launch the deterministic Ascend C segment accumulation kernel."""
+    if data.ndim not in (1, 2) or segment_ids.ndim != 1 or segment_ids.shape[0] != data.shape[0]:
+        raise ValueError("Ascend C unsorted_segment_sum expects data [rows, ...] and 1D ids")
+    rows = data.shape[0]
+    inner = data.numel() // rows
+    output_shape = (num_segments,) if data.ndim == 1 else (num_segments, data.shape[1])
+    output_values = torch.empty(output_shape, dtype=data.dtype, device=data.device)
+    ids = segment_ids.to(torch.int32).contiguous()
+    stream = stream_pointer(data)
+    if data.dtype == torch.int32:
+        status = load_library().launch_unsorted_segment_sum_i32(
+            stream, 1, data.data_ptr(), ids.data_ptr(), output_values.data_ptr(),
+            rows, inner, num_segments,
+        )
+    elif data.dtype in (torch.float16, torch.bfloat16, torch.float32):
+        values = data.float().contiguous()
+        output_float = torch.empty((num_segments, inner), dtype=torch.float32, device=data.device)
+        status = load_library().launch_unsorted_segment_sum_f32(
+            stream, 1, values.data_ptr(), ids.data_ptr(), output_float.data_ptr(),
+            rows, inner, num_segments,
+        )
+        output_values = output_float.to(data.dtype).reshape(output_shape)
+    else:
+        raise TypeError("Ascend C unsorted_segment_sum supports float16, bfloat16, float32, and int32")
+    if status != 0:
+        raise RuntimeError(f"Ascend C unsorted_segment_sum launch failed with status {status}")
     return output_values
