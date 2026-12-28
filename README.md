@@ -149,6 +149,7 @@ CPU smoke、离线 NPU 记录和旧版加速比仅作开发诊断，不能替代
 | 分类 | 文档 |
 | --- | --- |
 | 使用指南 | [全流程](docs/guides/cannbench_workflow_guide.md) · [提交手册](docs/guides/cannbench_submission_guide.md) · [CLI](docs/guides/cannbench_cli_guide.md) · [MCP](docs/guides/cannbench_mcp_guide.md) · [CANNBot 调研](docs/guides/cannbot_survey_guide.md) |
+| Agent Skills | [910C Agent Skills 与 RSI 指南](docs/guides/cannkernelbench_910c_agent_skills_and_rsi_guide.md) |
 | 平台规则 | [提交校验](docs/platform/cannbench_submission_validation.md) · [榜单规则](docs/platform/cannbench_leaderboard_rules.md) |
 | 目标与计划 | [执行目标](docs/planning/execution_goal.md) · [全等级 RSI 计划](docs/planning/all_levels_rsi_plan.md) |
 | 状态与证据 | [后端覆盖与精度](docs/reports/coverage_and_precision.md) · [基线与迭代](docs/reports/baseline_and_iterations.md) |
