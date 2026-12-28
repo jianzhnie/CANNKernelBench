@@ -67,7 +67,7 @@ Level 1–2 官方 NPU precision gate 在 `max-elements=200000` 下通过，结�
 - Triton dynamic quant 的宽行归约在 CANN 9.x 上出现少量单计数舍入差异，已增加受边界约束的代数 fallback，并将 int8 比较阈值统一到任务契约。
 - NPU `grid_sampler_3d` nearest 分支的 float16 坐标舍入与 CPU golden 不一致。
 
-项目测试套件在该容器内为 `35 passed`。TileLang-Ascend 当前未安装，TileLang 原生冒烟和 NPU 对拍仍待具备对应运行时的环境执行。
+项目测试套件在该容器内为 `36 passed`。TileLang-Ascend 当前未安装，TileLang 原生冒烟和 NPU 对拍仍待具备对应运行时的环境执行。
 
 `make workflow-check` 通过配置校验并显示实际 `npu-smi` 标签为 `Ascend910`。补齐 `pyproject.toml` 的 PEP 621 元数据后，`build.sh` 已成功生成 `dist/cann_bench-1.0.0-py3-none-any.whl`。
 
