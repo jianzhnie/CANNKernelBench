@@ -106,11 +106,6 @@ def load_library() -> ctypes.CDLL:
         ctypes.c_uint32, ctypes.c_uint32,
     ]
     library.launch_transpose.restype = ctypes.c_int
-    library.launch_softmax.argtypes = [
-        ctypes.c_void_p, ctypes.c_uint32, ctypes.c_void_p, ctypes.c_void_p,
-        ctypes.c_uint32, ctypes.c_uint32,
-    ]
-    library.launch_softmax.restype = ctypes.c_int
     return library
 
 
@@ -233,20 +228,3 @@ def launch_transpose(input_values: torch.Tensor) -> torch.Tensor:
     if status != 0:
         raise RuntimeError(f"Ascend C transpose launch failed with status {status}")
     return output_values.to(input_values.dtype)
-
-
-def launch_softmax(input_values: torch.Tensor, dim: int = -1) -> torch.Tensor:
-    """Launch the Ascend C last-dimension softmax kernel."""
-    normalized_dim = dim if dim >= 0 else input_values.ndim + dim
-    if normalized_dim != input_values.ndim - 1 or input_values.ndim < 2:
-        raise ValueError("Ascend C softmax currently requires the last dimension")
-    values = input_values.float().contiguous()
-    width = values.shape[-1]
-    rows = values.numel() // width
-    output_values = torch.empty_like(values)
-    status = load_library().launch_softmax(
-        stream_pointer(values), 1, values.data_ptr(), output_values.data_ptr(), rows, width
-    )
-    if status != 0:
-        raise RuntimeError(f"Ascend C softmax launch failed with status {status}")
-    return output_values.reshape(input_values.shape).to(input_values.dtype)
