@@ -1,0 +1,164 @@
+#include "acl/acl.h"
+#include "kernel_operator.h"
+
+namespace kernelbench {
+
+using namespace AscendC;
+constexpr uint32_t kVectorWidth = 2048;
+
+__aicore__ inline LocalTensor<float> vector_buffer(uint32_t index) {
+    return LocalTensor<float>(TPosition::VECCALC,
+                              index * kVectorWidth * sizeof(float), kVectorWidth);
+}
+
+__aicore__ inline GlobalTensor<float> float_tensor(GM_ADDR address) {
+    GlobalTensor<float> tensor;
+    tensor.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(address));
+    return tensor;
+}
+
+}  // namespace kernelbench
+
+extern "C" [[bisheng::core_ratio(0, 1)]] __global__ __aicore__
+void kernelbench_exp(GM_ADDR input, GM_ADDR output, uint32_t count, float scale,
+                     float shift, float base_log) {
+    if ASCEND_IS_AIC {
+        return;
+    }
+    AscendC::TPipe pipe;
+    auto input_tensor = kernelbench::float_tensor(input);
+    auto output_tensor = kernelbench::float_tensor(output);
+    auto values = kernelbench::vector_buffer(0);
+    for (uint32_t offset = AscendC::GetBlockIdx() * kernelbench::kVectorWidth;
+         offset < count;
+         offset += AscendC::GetBlockNum() * kernelbench::kVectorWidth) {
+        uint32_t width = count - offset < kernelbench::kVectorWidth
+                             ? count - offset
+                             : kernelbench::kVectorWidth;
+        DataCopy(values, input_tensor[offset], width);
+        AscendC::PipeBarrier<PIPE_ALL>();
+        Muls(values, values, scale, width);
+        AscendC::PipeBarrier<PIPE_V>();
+        Adds(values, values, shift, width);
+        AscendC::PipeBarrier<PIPE_ALL>();
+        Muls(values, values, base_log, width);
+        AscendC::PipeBarrier<PIPE_V>();
+        Exp(values, values, width);
+        AscendC::PipeBarrier<PIPE_ALL>();
+        DataCopy(output_tensor[offset], values, width);
+        AscendC::PipeBarrier<PIPE_ALL>();
+    }
+}
+
+extern "C" [[bisheng::core_ratio(0, 1)]] __global__ __aicore__
+void kernelbench_swiglu(GM_ADDR first, GM_ADDR second, GM_ADDR output,
+                        uint32_t count) {
+    if ASCEND_IS_AIC {
+        return;
+    }
+    AscendC::TPipe pipe;
+    auto first_tensor = kernelbench::float_tensor(first);
+    auto second_tensor = kernelbench::float_tensor(second);
+    auto output_tensor = kernelbench::float_tensor(output);
+    auto first_values = kernelbench::vector_buffer(0);
+    auto second_values = kernelbench::vector_buffer(1);
+    auto denominator = kernelbench::vector_buffer(2);
+    auto activated = kernelbench::vector_buffer(3);
+    for (uint32_t offset = AscendC::GetBlockIdx() * kernelbench::kVectorWidth;
+         offset < count;
+         offset += AscendC::GetBlockNum() * kernelbench::kVectorWidth) {
+        uint32_t width = count - offset < kernelbench::kVectorWidth
+                             ? count - offset
+                             : kernelbench::kVectorWidth;
+        DataCopy(first_values, first_tensor[offset], width);
+        DataCopy(second_values, second_tensor[offset], width);
+        AscendC::PipeBarrier<PIPE_ALL>();
+        Muls(denominator, first_values, -1.0f, width);
+        AscendC::PipeBarrier<PIPE_V>();
+        Exp(denominator, denominator, width);
+        AscendC::PipeBarrier<PIPE_V>();
+        Adds(denominator, denominator, 1.0f, width);
+        AscendC::PipeBarrier<PIPE_V>();
+        Div(activated, first_values, denominator, width);
+        AscendC::PipeBarrier<PIPE_V>();
+        Mul(activated, activated, second_values, width);
+        AscendC::PipeBarrier<PIPE_ALL>();
+        DataCopy(output_tensor[offset], activated, width);
+        AscendC::PipeBarrier<PIPE_ALL>();
+    }
+}
+
+extern "C" [[bisheng::core_ratio(0, 1)]] __global__ __aicore__
+void kernelbench_gcd(GM_ADDR first, GM_ADDR second, GM_ADDR output,
+                     uint32_t count) {
+    if ASCEND_IS_AIC {
+        return;
+    }
+    auto first_values = reinterpret_cast<__gm__ int32_t *>(first);
+    auto second_values = reinterpret_cast<__gm__ int32_t *>(second);
+    auto output_values = reinterpret_cast<__gm__ int32_t *>(output);
+    for (uint32_t index = AscendC::GetBlockIdx(); index < count;
+         index += AscendC::GetBlockNum()) {
+        int32_t a = first_values[index];
+        int32_t b = second_values[index];
+        a = a < 0 ? -a : a;
+        b = b < 0 ? -b : b;
+        while (b != 0) {
+            int32_t remainder = a % b;
+            a = b;
+            b = remainder;
+        }
+        output_values[index] = a;
+    }
+}
+
+extern "C" [[bisheng::core_ratio(0, 1)]] __global__ __aicore__
+void kernelbench_argmax(GM_ADDR input, GM_ADDR output, uint32_t rows,
+                        uint32_t width) {
+    if ASCEND_IS_AIC {
+        return;
+    }
+    auto input_values = reinterpret_cast<__gm__ float *>(input);
+    auto output_values = reinterpret_cast<__gm__ int64_t *>(output);
+    for (uint32_t row = AscendC::GetBlockIdx(); row < rows;
+         row += AscendC::GetBlockNum()) {
+        uint32_t base = row * width;
+        float best = input_values[base];
+        int64_t index = 0;
+        for (uint32_t column = 1; column < width; ++column) {
+            float value = input_values[base + column];
+            if (value > best) {
+                best = value;
+                index = column;
+            }
+        }
+        output_values[row] = index;
+    }
+}
+
+extern "C" int launch_exp(void* stream, uint32_t grid, uint8_t* input,
+                           uint8_t* output, uint32_t count, float scale,
+                           float shift, float base_log) {
+    kernelbench_exp<<<grid, nullptr, stream>>>(input, output, count, scale, shift,
+                                                base_log);
+    return aclrtPeekAtLastError(ACL_RT_THREAD_LEVEL);
+}
+
+extern "C" int launch_swiglu(void* stream, uint32_t grid, uint8_t* first,
+                              uint8_t* second, uint8_t* output, uint32_t count) {
+    kernelbench_swiglu<<<grid, nullptr, stream>>>(first, second, output, count);
+    return aclrtPeekAtLastError(ACL_RT_THREAD_LEVEL);
+}
+
+extern "C" int launch_gcd(void* stream, uint32_t grid, uint8_t* first,
+                           uint8_t* second, uint8_t* output, uint32_t count) {
+    kernelbench_gcd<<<grid, nullptr, stream>>>(first, second, output, count);
+    return aclrtPeekAtLastError(ACL_RT_THREAD_LEVEL);
+}
+
+extern "C" int launch_argmax(void* stream, uint32_t grid, uint8_t* input,
+                              uint8_t* output, uint32_t rows,
+                              uint32_t width) {
+    kernelbench_argmax<<<grid, nullptr, stream>>>(input, output, rows, width);
+    return aclrtPeekAtLastError(ACL_RT_THREAD_LEVEL);
+}

@@ -1,0 +1,25 @@
+name: cannbench_all_levels
+status: active
+objective: complete_and_validate_all_60_operators
+operator_count: 60
+levels:
+  - level1
+  - level2
+  - level3
+  - level4
+  - level5
+backends:
+  - ascendc
+  - tilelang
+  - triton
+local_score_target_exclusive: 10000
+platform_score_target_exclusive: 8000
+local_score_metric: hap
+platform_score_source: terminal_job
+required_platform_metadata:
+  - benchmark_version
+  - target_hardware
+  - perf_metric
+  - score_weight_profile
+  - precision_results
+  - performance_results

@@ -1,0 +1,210 @@
+"""Standalone Ascend C compiler and launch path for baseline operators."""
+
+from __future__ import annotations
+
+import ctypes
+import math
+import os
+import shutil
+import subprocess
+from functools import cache
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+import torch
+import torch.nn.functional as functional
+
+ASCEND_C_ARCHITECTURE = "dav-2201"
+VECTOR_WIDTH = 2048
+FLOAT_LANES = 8
+
+
+@cache
+def load_library() -> ctypes.CDLL:
+    """Compile and load the standalone Ascend C baseline library once."""
+    compiler = shutil.which("bisheng")
+    ascend_root = os.environ.get("ASCEND_HOME_PATH")
+    if compiler is None or not ascend_root:
+        raise RuntimeError("Source CANN before using the standalone Ascend C backend")
+    source_path = Path(__file__).with_name("ascendc.cpp")
+    with TemporaryDirectory(prefix="kernelbench-ascendc-") as build_directory:
+        library_path = Path(build_directory) / "kernelbench_ascendc.so"
+        command = [
+            compiler,
+            f"--npu-arch={ASCEND_C_ARCHITECTURE}",
+            "-std=c++17",
+            "-O2",
+            "-xasc",
+            f"-I{ascend_root}/include",
+            f"-I{ascend_root}/pkg_inc",
+            f"-I{ascend_root}/pkg_inc/runtime",
+            f"-L{ascend_root}/lib64",
+            "-lruntime",
+            "-lascendcl",
+            "-fPIC",
+            "--shared",
+            str(source_path),
+            "-o",
+            str(library_path),
+        ]
+        completed_process = subprocess.run(
+            command,
+            cwd=build_directory,
+            check=False,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+        )
+        if completed_process.returncode != 0:
+            raise RuntimeError(
+                f"Ascend C compilation failed\n{completed_process.stdout}"
+            )
+        library = ctypes.CDLL(str(library_path))
+    pointer_type = ctypes.c_void_p
+    integer_type = ctypes.c_uint32
+    launch_arguments = [
+        pointer_type,
+        integer_type,
+        pointer_type,
+        pointer_type,
+        integer_type,
+        ctypes.c_float,
+        ctypes.c_float,
+        ctypes.c_float,
+    ]
+    library.launch_exp.argtypes = launch_arguments
+    library.launch_swiglu.argtypes = [
+        ctypes.c_void_p,
+        ctypes.c_uint32,
+        ctypes.c_void_p,
+        ctypes.c_void_p,
+        ctypes.c_void_p,
+        ctypes.c_uint32,
+    ]
+    library.launch_exp.restype = ctypes.c_int
+    library.launch_swiglu.restype = ctypes.c_int
+    library.launch_gcd.argtypes = [
+        ctypes.c_void_p,
+        ctypes.c_uint32,
+        ctypes.c_void_p,
+        ctypes.c_void_p,
+        ctypes.c_void_p,
+        ctypes.c_uint32,
+    ]
+    library.launch_gcd.restype = ctypes.c_int
+    library.launch_argmax.argtypes = [
+        ctypes.c_void_p,
+        ctypes.c_uint32,
+        ctypes.c_void_p,
+        ctypes.c_void_p,
+        ctypes.c_uint32,
+        ctypes.c_uint32,
+    ]
+    library.launch_argmax.restype = ctypes.c_int
+    return library
+
+
+def aligned_values(input_values: torch.Tensor) -> tuple[torch.Tensor, int]:
+    """Pad FP32 values to the Ascend C DMA lane width."""
+    element_count = input_values.numel()
+    aligned_count = (element_count + FLOAT_LANES - 1) // FLOAT_LANES * FLOAT_LANES
+    if aligned_count == element_count:
+        return input_values, element_count
+    padded_values = functional.pad(input_values, (0, aligned_count - element_count))
+    return padded_values, element_count
+
+
+def stream_pointer(input_values: torch.Tensor) -> int:
+    """Return the current ACL stream pointer for the input device."""
+    device_index = input_values.device.index
+    if device_index is None:
+        device_index = torch.npu.current_device()
+    return int(torch.npu.current_stream(device_index).npu_stream)
+
+
+def launch_exp(
+    input: torch.Tensor,
+    base: float,
+    scale: float,
+    shift: float,
+) -> torch.Tensor:
+    """Launch Ascend C generalized exp and restore the input dtype and shape."""
+    input_values, element_count = aligned_values(input.float().contiguous().reshape(-1))
+    output_values = torch.empty_like(input_values)
+    base_log = 1.0 if base <= 0 else math.log(base)
+    grid = min(24, max(1, (input_values.numel() + VECTOR_WIDTH - 1) // VECTOR_WIDTH))
+    status = load_library().launch_exp(
+        stream_pointer(input),
+        grid,
+        input_values.data_ptr(),
+        output_values.data_ptr(),
+        input_values.numel(),
+        scale,
+        shift,
+        base_log,
+    )
+    if status != 0:
+        raise RuntimeError(f"Ascend C exp launch failed with status {status}")
+    return output_values[:element_count].reshape(input.shape).to(input.dtype)
+
+
+def launch_swi_glu(first: torch.Tensor, second: torch.Tensor) -> torch.Tensor:
+    """Launch Ascend C official SwiGLU and restore the input dtype and shape."""
+    first_values, element_count = aligned_values(first.float().contiguous().reshape(-1))
+    second_values, second_count = aligned_values(
+        second.float().contiguous().reshape(-1)
+    )
+    if element_count != second_count:
+        raise ValueError("SwiGLU halves must have equal element counts")
+    output_values = torch.empty_like(first_values)
+    grid = min(24, max(1, (first_values.numel() + VECTOR_WIDTH - 1) // VECTOR_WIDTH))
+    status = load_library().launch_swiglu(
+        stream_pointer(first),
+        grid,
+        first_values.data_ptr(),
+        second_values.data_ptr(),
+        output_values.data_ptr(),
+        first_values.numel(),
+    )
+    if status != 0:
+        raise RuntimeError(f"Ascend C SwiGLU launch failed with status {status}")
+    return output_values[:element_count].reshape(first.shape).to(first.dtype)
+
+
+def launch_gcd(first: torch.Tensor, second: torch.Tensor) -> torch.Tensor:
+    """Launch the standalone Ascend C int32 GCD kernel."""
+    first_values = first.contiguous().reshape(-1)
+    second_values = second.contiguous().reshape(-1)
+    output_values = torch.empty_like(first_values)
+    # The scalar GM implementation deliberately uses one block.  This avoids
+    # relying on block-local scalar pointer semantics while establishing the
+    # correctness reference for the native kernel.
+    grid = 1
+    status = load_library().launch_gcd(
+        stream_pointer(first),
+        grid,
+        first_values.data_ptr(),
+        second_values.data_ptr(),
+        output_values.data_ptr(),
+        first_values.numel(),
+    )
+    if status != 0:
+        raise RuntimeError(f"Ascend C gcd launch failed with status {status}")
+    return output_values.reshape(first.shape)
+
+
+def launch_argmax(input_values: torch.Tensor) -> torch.Tensor:
+    """Launch the standalone Ascend C argmax scan."""
+    rows, width = input_values.shape
+    output_values = torch.empty(rows, dtype=torch.int64, device=input_values.device)
+    status = load_library().launch_argmax(
+        stream_pointer(input_values),
+        1,
+        input_values.data_ptr(),
+        output_values.data_ptr(),
+        rows,
+        width,
+    )
+    if status != 0:
+        raise RuntimeError(f"Ascend C argmax launch failed with status {status}")
+    return output_values
