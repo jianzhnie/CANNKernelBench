@@ -24,7 +24,7 @@ def test_backend_metadata_and_cpu_probe(module_name: str) -> None:
     assert module.BACKEND_NAME
     assert module.SUPPORTED_OPERATORS == ALL_OPERATORS
     expected_native_operators = (
-            ("arg_max", "exp", "gcd", "swi_glu")
+            ("arg_max", "exp", "gather", "gcd", "softmax", "swi_glu", "transpose")
         if module_name.endswith("ascendc")
         else (
             (
@@ -109,7 +109,7 @@ def test_backend_rejects_cpu_execution(module_name: str) -> None:
         with pytest.raises(RuntimeError, match="require an Ascend NPU"):
             module.softmax(values)
     if hasattr(module, "transpose"):
-        with pytest.raises(RuntimeError, match="require an Ascend NPU"):
+        with pytest.raises(RuntimeError, match="requires? an Ascend NPU"):
             module.transpose(values, [1, 0])
     if hasattr(module, "apply_rotary_pos_emb"):
         query = values.reshape(1, 2, 2, 4)

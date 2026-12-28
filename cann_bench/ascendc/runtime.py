@@ -106,6 +106,19 @@ def load_library() -> ctypes.CDLL:
         ctypes.c_uint32, ctypes.c_uint32,
     ]
     library.launch_transpose.restype = ctypes.c_int
+    library.launch_softmax.argtypes = [
+        ctypes.c_void_p, ctypes.c_uint32, ctypes.c_void_p, ctypes.c_void_p,
+        ctypes.c_uint32, ctypes.c_uint32,
+    ]
+    library.launch_softmax.restype = ctypes.c_int
+    gather_arguments = [
+        ctypes.c_void_p, ctypes.c_uint32, ctypes.c_void_p, ctypes.c_void_p,
+        ctypes.c_void_p, ctypes.c_uint32, ctypes.c_uint32,
+    ]
+    library.launch_gather_f32_dim0.argtypes = gather_arguments
+    library.launch_gather_f32_dim0.restype = ctypes.c_int
+    library.launch_gather_i32_dim0.argtypes = gather_arguments
+    library.launch_gather_i32_dim0.restype = ctypes.c_int
     return library
 
 
@@ -228,3 +241,73 @@ def launch_transpose(input_values: torch.Tensor) -> torch.Tensor:
     if status != 0:
         raise RuntimeError(f"Ascend C transpose launch failed with status {status}")
     return output_values.to(input_values.dtype)
+
+
+def launch_softmax(input_values: torch.Tensor, dim: int = -1) -> torch.Tensor:
+    """Launch the Ascend C row-wise FP32 softmax kernel."""
+    normalized_dim = dim if dim >= 0 else input_values.ndim + dim
+    if normalized_dim != input_values.ndim - 1:
+        raise ValueError("Ascend C softmax requires the last dimension")
+    width = input_values.shape[-1]
+    if width <= 0 or width > VECTOR_WIDTH:
+        raise ValueError("Ascend C softmax width must be in [1, 2048]")
+    # Vector instructions operate on complete eight-lane DMA blocks.  Pad
+    # with negative infinity so the extra lanes cannot affect the row max or
+    # sum, then remove them from the returned tensor.
+    padded_width = (width + FLOAT_LANES - 1) // FLOAT_LANES * FLOAT_LANES
+    values = input_values.float().contiguous()
+    if padded_width != width:
+        values = functional.pad(values, (0, padded_width - width), value=float("-inf"))
+    rows = values.numel() // padded_width
+    output_values = torch.empty_like(values)
+    grid = min(24, max(1, rows))
+    status = load_library().launch_softmax(
+        stream_pointer(values), grid, values.data_ptr(), output_values.data_ptr(), rows, padded_width
+    )
+    if status != 0:
+        raise RuntimeError(f"Ascend C softmax launch failed with status {status}")
+    return output_values[..., :width].to(input_values.dtype)
+
+
+def launch_gather_dim0(input_values: torch.Tensor, indices: torch.Tensor) -> torch.Tensor:
+    """Launch the scalar Ascend C gather kernel for a packed dim-0 layout."""
+    if input_values.ndim not in (1, 2) or indices.ndim != input_values.ndim:
+        raise ValueError("Ascend C gather dim-0 expects matching 1D or 2D tensors")
+    if input_values.ndim == 1:
+        rows, columns = input_values.shape[0], 1
+        output_rows = indices.shape[0]
+        values = input_values.reshape(rows, columns)
+        index_values = indices.reshape(output_rows, columns)
+    else:
+        rows, columns = input_values.shape
+        output_rows = indices.shape[0]
+        if indices.shape[1] != columns:
+            raise ValueError("Ascend C gather dim-0 requires matching non-index dimensions")
+        values = input_values
+        index_values = indices
+    if output_rows == 0:
+        return torch.empty_like(indices, dtype=input_values.dtype)
+    index_values = index_values.to(torch.int32).contiguous()
+    output_values = torch.empty((output_rows, columns), dtype=input_values.dtype, device=input_values.device)
+    # Keep the scalar GM path on one block.  The CANN runtime's block-count
+    # metadata can differ from the requested grid for this launch form, while
+    # a single block gives deterministic coverage of every output element.
+    grid = 1
+    stream = stream_pointer(input_values)
+    if input_values.dtype == torch.int32:
+        status = load_library().launch_gather_i32_dim0(
+            stream, grid, values.data_ptr(), index_values.data_ptr(),
+            output_values.data_ptr(), output_rows, columns,
+        )
+    elif input_values.dtype in (torch.float16, torch.bfloat16, torch.float32):
+        values = values.float().contiguous()
+        output_values = torch.empty_like(values.new_empty((output_rows, columns)))
+        status = load_library().launch_gather_f32_dim0(
+            stream, grid, values.data_ptr(), index_values.data_ptr(),
+            output_values.data_ptr(), output_rows, columns,
+        )
+    else:
+        raise TypeError("Ascend C gather supports float16, bfloat16, float32, and int32")
+    if status != 0:
+        raise RuntimeError(f"Ascend C gather launch failed with status {status}")
+    return output_values.to(input_values.dtype).reshape(indices.shape)

@@ -153,6 +153,77 @@ void cann_bench_transpose(GM_ADDR input, GM_ADDR output, uint32_t rows,
     }
 }
 
+extern "C" [[bisheng::core_ratio(0, 1)]] __global__ __aicore__
+void cann_bench_gather_f32_dim0(GM_ADDR input, GM_ADDR indices, GM_ADDR output,
+                                 uint32_t output_rows, uint32_t columns) {
+    if ASCEND_IS_AIC {
+        return;
+    }
+    auto input_values = reinterpret_cast<__gm__ float *>(input);
+    auto index_values = reinterpret_cast<__gm__ int32_t *>(indices);
+    auto output_values = reinterpret_cast<__gm__ float *>(output);
+    uint32_t count = output_rows * columns;
+    for (uint32_t index = AscendC::GetBlockIdx(); index < count;
+         index += AscendC::GetBlockNum()) {
+        uint32_t column = index - (index / columns) * columns;
+        uint32_t source_row = static_cast<uint32_t>(index_values[index]);
+        output_values[index] = input_values[source_row * columns + column];
+    }
+}
+
+extern "C" [[bisheng::core_ratio(0, 1)]] __global__ __aicore__
+void cann_bench_gather_i32_dim0(GM_ADDR input, GM_ADDR indices, GM_ADDR output,
+                                 uint32_t output_rows, uint32_t columns) {
+    if ASCEND_IS_AIC {
+        return;
+    }
+    auto input_values = reinterpret_cast<__gm__ int32_t *>(input);
+    auto index_values = reinterpret_cast<__gm__ int32_t *>(indices);
+    auto output_values = reinterpret_cast<__gm__ int32_t *>(output);
+    uint32_t count = output_rows * columns;
+    for (uint32_t index = AscendC::GetBlockIdx(); index < count;
+         index += AscendC::GetBlockNum()) {
+        uint32_t column = index - (index / columns) * columns;
+        uint32_t source_row = static_cast<uint32_t>(index_values[index]);
+        output_values[index] = input_values[source_row * columns + column];
+    }
+}
+
+// Stable FP32 softmax for a packed two-dimensional [rows, width] tensor.
+// The row width is bounded by the vector buffer size by the Python launcher.
+extern "C" [[bisheng::core_ratio(0, 1)]] __global__ __aicore__
+void cann_bench_softmax(GM_ADDR input, GM_ADDR output, uint32_t rows,
+                         uint32_t width) {
+    if ASCEND_IS_AIC {
+        return;
+    }
+    AscendC::TPipe pipe;
+    auto input_tensor = cann_bench::float_tensor(input);
+    auto output_tensor = cann_bench::float_tensor(output);
+    auto values = cann_bench::vector_buffer(0);
+    auto max_value = cann_bench::vector_buffer(1);
+    auto sum_value = cann_bench::vector_buffer(2);
+    auto reduce_tmp = cann_bench::vector_buffer(3);
+    for (uint32_t row = AscendC::GetBlockIdx(); row < rows;
+         row += AscendC::GetBlockNum()) {
+        uint32_t offset = row * width;
+        DataCopy(values, input_tensor[offset], width);
+        AscendC::PipeBarrier<PIPE_ALL>();
+        ReduceMax(max_value, values, reduce_tmp, static_cast<int32_t>(width));
+        AscendC::PipeBarrier<PIPE_ALL>();
+        Adds(values, values, -max_value.GetValue(0), width);
+        AscendC::PipeBarrier<PIPE_V>();
+        Exp(values, values, width);
+        AscendC::PipeBarrier<PIPE_ALL>();
+        ReduceSum(sum_value, values, reduce_tmp, static_cast<int32_t>(width));
+        AscendC::PipeBarrier<PIPE_ALL>();
+        Muls(values, values, 1.0f / sum_value.GetValue(0), width);
+        AscendC::PipeBarrier<PIPE_V>();
+        DataCopy(output_tensor[offset], values, width);
+        AscendC::PipeBarrier<PIPE_ALL>();
+    }
+}
+
 extern "C" int launch_exp(void* stream, uint32_t grid, uint8_t* input,
                            uint8_t* output, uint32_t count, float scale,
                            float shift, float base_log) {
@@ -184,5 +255,30 @@ extern "C" int launch_transpose(void* stream, uint32_t grid, uint8_t* input,
                                   uint8_t* output, uint32_t rows,
                                   uint32_t columns) {
     cann_bench_transpose<<<grid, nullptr, stream>>>(input, output, rows, columns);
+    return aclrtPeekAtLastError(ACL_RT_THREAD_LEVEL);
+}
+
+extern "C" int launch_gather_f32_dim0(void* stream, uint32_t grid,
+                                        uint8_t* input, uint8_t* indices,
+                                        uint8_t* output, uint32_t output_rows,
+                                        uint32_t columns) {
+    cann_bench_gather_f32_dim0<<<grid, nullptr, stream>>>(
+        input, indices, output, output_rows, columns);
+    return aclrtPeekAtLastError(ACL_RT_THREAD_LEVEL);
+}
+
+extern "C" int launch_gather_i32_dim0(void* stream, uint32_t grid,
+                                        uint8_t* input, uint8_t* indices,
+                                        uint8_t* output, uint32_t output_rows,
+                                        uint32_t columns) {
+    cann_bench_gather_i32_dim0<<<grid, nullptr, stream>>>(
+        input, indices, output, output_rows, columns);
+    return aclrtPeekAtLastError(ACL_RT_THREAD_LEVEL);
+}
+
+extern "C" int launch_softmax(void* stream, uint32_t grid, uint8_t* input,
+                                uint8_t* output, uint32_t rows,
+                                uint32_t width) {
+    cann_bench_softmax<<<grid, nullptr, stream>>>(input, output, rows, width);
     return aclrtPeekAtLastError(ACL_RT_THREAD_LEVEL);
 }
