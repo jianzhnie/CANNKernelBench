@@ -156,6 +156,14 @@ def load_library() -> ctypes.CDLL:
     ]
     library.launch_kv_cache_append_f32.argtypes = kv_arguments
     library.launch_kv_cache_append_f32.restype = ctypes.c_int
+    rope_arguments = [
+        ctypes.c_void_p, ctypes.c_uint32, ctypes.c_void_p, ctypes.c_void_p,
+        ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p,
+        ctypes.c_uint32, ctypes.c_uint32, ctypes.c_uint32, ctypes.c_uint32,
+        ctypes.c_uint32, ctypes.c_bool,
+    ]
+    library.launch_rope_f32.argtypes = rope_arguments
+    library.launch_rope_f32.restype = ctypes.c_int
     return library
 
 
@@ -502,3 +510,38 @@ def launch_kv_cache_append(
     if status != 0:
         raise RuntimeError(f"Ascend C KV cache append launch failed with status {status}")
     return k_output.to(k_cache.dtype), v_output.to(v_cache.dtype)
+
+
+def launch_rope(
+    query: torch.Tensor,
+    key: torch.Tensor,
+    cosine: torch.Tensor,
+    sine: torch.Tensor,
+    layout: int,
+    interleaved: bool,
+) -> tuple[torch.Tensor, torch.Tensor]:
+    """Launch the scalar Ascend C RoPE kernel for a 2D rotary table."""
+    if query.ndim != 4 or key.shape != query.shape or query.shape[-1] % 2:
+        raise ValueError("Ascend C RoPE expects matching 4D tensors with even head dimension")
+    if cosine.ndim != 2 or sine.shape != cosine.shape or cosine.shape[1] != query.shape[-1] // 2:
+        raise ValueError("Ascend C RoPE expects [sequence, head_dim / 2] tables")
+    if layout == 0:
+        batch, sequence, heads, dimension = query.shape
+    else:
+        batch, heads, sequence, dimension = query.shape
+    if cosine.shape[0] != sequence:
+        raise ValueError("Ascend C RoPE table sequence length does not match the input")
+    query_values = query.float().contiguous()
+    key_values = key.float().contiguous()
+    cosine_values = cosine.float().contiguous()
+    sine_values = sine.float().contiguous()
+    query_output = torch.empty_like(query_values)
+    key_output = torch.empty_like(key_values)
+    status = load_library().launch_rope_f32(
+        stream_pointer(query_values), 1, query_values.data_ptr(), key_values.data_ptr(),
+        cosine_values.data_ptr(), sine_values.data_ptr(), query_output.data_ptr(),
+        key_output.data_ptr(), batch, sequence, heads, dimension, layout, bool(interleaved),
+    )
+    if status != 0:
+        raise RuntimeError(f"Ascend C RoPE launch failed with status {status}")
+    return query_output.to(query.dtype), key_output.to(key.dtype)

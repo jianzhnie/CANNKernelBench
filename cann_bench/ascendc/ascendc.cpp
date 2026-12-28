@@ -379,6 +379,45 @@ void cann_bench_kv_cache_append_f32(GM_ADDR k_cache, GM_ADDR v_cache,
     }
 }
 
+extern "C" [[bisheng::core_ratio(0, 1)]] __global__ __aicore__
+void cann_bench_rope_f32(GM_ADDR query, GM_ADDR key, GM_ADDR cosine,
+                          GM_ADDR sine, GM_ADDR query_output, GM_ADDR key_output,
+                          uint32_t batch, uint32_t sequence, uint32_t heads,
+                          uint32_t dimension, uint32_t layout, bool interleaved) {
+    if ASCEND_IS_AIC {
+        return;
+    }
+    auto query_values = reinterpret_cast<__gm__ float *>(query);
+    auto key_values = reinterpret_cast<__gm__ float *>(key);
+    auto cosine_values = reinterpret_cast<__gm__ float *>(cosine);
+    auto sine_values = reinterpret_cast<__gm__ float *>(sine);
+    auto query_output_values = reinterpret_cast<__gm__ float *>(query_output);
+    auto key_output_values = reinterpret_cast<__gm__ float *>(key_output);
+    uint32_t half = dimension / 2;
+    uint32_t count = batch * sequence * heads * dimension;
+    for (uint32_t index = 0; index < count; ++index) {
+        uint32_t d = index % dimension;
+        uint32_t packed = index / dimension;
+        uint32_t position = layout == 0 ? (packed / heads) % sequence : packed % sequence;
+        uint32_t pair;
+        float sign;
+        uint32_t cosine_index;
+        if (interleaved) {
+            pair = d ^ 1U;
+            sign = (d & 1U) == 0 ? -1.0f : 1.0f;
+            cosine_index = d / 2;
+        } else {
+            pair = d < half ? d + half : d - half;
+            sign = d < half ? -1.0f : 1.0f;
+            cosine_index = d < half ? d : d - half;
+        }
+        float c = cosine_values[position * half + cosine_index];
+        float s = sine_values[position * half + cosine_index];
+        query_output_values[index] = query_values[index] * c + sign * query_values[packed * dimension + pair] * s;
+        key_output_values[index] = key_values[index] * c + sign * key_values[packed * dimension + pair] * s;
+    }
+}
+
 // Stable FP32 softmax for a packed two-dimensional [rows, width] tensor.
 // The row width is bounded by the vector buffer size by the Python launcher.
 extern "C" [[bisheng::core_ratio(0, 1)]] __global__ __aicore__
@@ -537,6 +576,17 @@ extern "C" int launch_kv_cache_append_f32(void* stream, uint32_t grid,
     cann_bench_kv_cache_append_f32<<<grid, nullptr, stream>>>(
         k_cache, v_cache, new_k, new_v, slot_mapping, k_output, v_output,
         cache_count, token_count, token_size);
+    return aclrtPeekAtLastError(ACL_RT_THREAD_LEVEL);
+}
+
+extern "C" int launch_rope_f32(void* stream, uint32_t grid, uint8_t* query,
+                                 uint8_t* key, uint8_t* cosine, uint8_t* sine,
+                                 uint8_t* query_output, uint8_t* key_output,
+                                 uint32_t batch, uint32_t sequence, uint32_t heads,
+                                 uint32_t dimension, uint32_t layout, bool interleaved) {
+    cann_bench_rope_f32<<<grid, nullptr, stream>>>(
+        query, key, cosine, sine, query_output, key_output, batch, sequence,
+        heads, dimension, layout, interleaved);
     return aclrtPeekAtLastError(ACL_RT_THREAD_LEVEL);
 }
 
