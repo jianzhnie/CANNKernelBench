@@ -11,6 +11,7 @@ from ._runtime import (
     torch,
     math,
     launch_configuration,
+    cross_entropy_kernel,
 )
 
 

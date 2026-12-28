@@ -124,7 +124,7 @@ def compare(actual: Any, expected: Any, path: str = "output") -> None:
         raise AssertionError(f"{path}: {actual!r} != {expected!r}")
 
 
-def main() -> None:
+def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--max-elements", type=int, default=5_000_000)
     parser.add_argument("--seed", type=int, default=20261227)
@@ -170,7 +170,8 @@ def main() -> None:
     print("tested", totals["pass"] + totals["fail"], "skipped", totals["skip"])
     for row in failures:
         print("FAIL\t" + "\t".join(row))
+    return 0 if totals["fail"] == 0 else 1
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

@@ -1,0 +1,130 @@
+"""Validate the declared Ascend 910C environment and report missing runtime pieces."""
+
+from __future__ import annotations
+
+import argparse
+import importlib.util
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+from typing import Any
+
+ROOT = Path(__file__).resolve().parents[4]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from tools.workflow_config import load_hardware_config
+
+
+def command_status(command: str) -> dict[str, Any]:
+    """Return availability for a command without executing it."""
+
+    path = shutil.which(command)
+    return {"command": command, "available": path is not None, "path": path}
+
+
+def observed_chip_names(output: str | None) -> list[str]:
+    """Extract product names from the stable npu-smi table rows."""
+
+    if not output:
+        return []
+    return sorted(set(re.findall(r"\|\s*\d+\s+(Ascend[^\s|]+)\s+\|", output)))
+
+
+def collect_status(config_path: str, probe_device: bool = False) -> dict[str, Any]:
+    config = load_hardware_config(config_path)
+    runtime = config["runtime"]
+    commands = [runtime["compiler"], *runtime.get("required_commands", [])]
+    optional_commands = runtime.get("optional_commands", [])
+    command_checks = [command_status(command) for command in dict.fromkeys(commands)]
+    optional_checks = [command_status(command) for command in dict.fromkeys(optional_commands)]
+    ascend_home = runtime.get("ascend_home_env", "ASCEND_HOME_PATH")
+    modules = {
+        name: importlib.util.find_spec(name) is not None
+        for name in ("torch", "torch_npu", "yaml")
+    }
+    npu_smi = shutil.which("npu-smi")
+    device_probe: dict[str, Any] = {"available": False, "output": None}
+    if npu_smi and probe_device:
+        try:
+            result = subprocess.run(
+                [npu_smi, "info"],
+                check=False,
+                capture_output=True,
+                text=True,
+                timeout=10,
+            )
+            device_probe = {
+                "available": result.returncode == 0,
+                "returncode": result.returncode,
+                "output": result.stdout[-4000:] or result.stderr[-4000:],
+            }
+        except (OSError, subprocess.SubprocessError) as error:
+            device_probe["error"] = str(error)
+    observed = observed_chip_names(device_probe.get("output"))
+    expected = config.get("device", {}).get("expected_chip_names", [config["soc"]])
+    device_probe["observed_chip_names"] = observed
+    device_probe["expected_chip_names"] = expected
+    device_probe["model_match"] = bool(observed) and any(name in expected for name in observed)
+    missing_commands = [item["command"] for item in command_checks if not item["available"]]
+    return {
+        "config": {
+            "soc": config["soc"],
+            "target_hardware": config["target_hardware"],
+            "cann_version": config["cann_version"],
+        },
+        "ascend_home": {
+            "variable": ascend_home,
+            "set": bool(os.environ.get(ascend_home)),
+            "path": os.environ.get(ascend_home),
+        },
+        "commands": command_checks,
+        "optional_commands": optional_checks,
+        "modules": modules,
+        "device_probe": device_probe,
+        "configuration_valid": True,
+        "missing_commands": missing_commands,
+        "missing_optional_commands": [item["command"] for item in optional_checks if not item["available"]],
+    }
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--config", default="config/hardware_910c.yaml")
+    parser.add_argument("--json", action="store_true")
+    parser.add_argument("--probe-device", action="store_true")
+    parser.add_argument("--strict", action="store_true", help="fail when runtime prerequisites are absent")
+    args = parser.parse_args(argv)
+    try:
+        status = collect_status(args.config, probe_device=args.probe_device or args.strict)
+    except (OSError, ValueError) as error:
+        print(f"environment configuration failed: {error}", file=sys.stderr)
+        return 2
+    if args.json:
+        print(json.dumps(status, ensure_ascii=False, indent=2))
+    else:
+        config = status["config"]
+        print(f"hardware: {config['soc']} ({config['target_hardware']})")
+        print(f"CANN: {config['cann_version']}")
+        print(f"ASCEND_HOME_PATH set: {'yes' if status['ascend_home']['set'] else 'no'}")
+        for item in status["commands"]:
+            print(f"{item['command']}: {'available' if item['available'] else 'missing'}")
+        print(f"npu-smi probe: {'pass' if status['device_probe'].get('available') else 'unavailable'}")
+    if args.strict:
+        if status["missing_commands"] or not status["ascend_home"]["set"]:
+            return 1
+        if not status["device_probe"].get("available"):
+            return 1
+        if not status["device_probe"].get("model_match"):
+            return 1
+        if not status["modules"].get("torch_npu"):
+            return 1
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

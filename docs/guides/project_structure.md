@@ -16,6 +16,8 @@
 | `tools/packaging/` | wheel 外的提交归档与校验 | 运行时实现 |
 | `tools/rsi/` | campaign、评分和快照 | 平台契约源文件 |
 | `docs/reports/` | 已完成实验的证据和结论 | 临时日志、CSV 和缓存 |
+| `config/` | 硬件基线、Skill 组合和晋级门禁 | 运行日志和候选代码 |
+| `.agents/skills/` | 本地化 Agent Skills、模板、门禁脚本和许可证声明 | 外部插件安装状态 |
 
 ## 公共入口
 
@@ -78,6 +80,10 @@ make build
 
 # 查看 JSON 状态，便于 CI 或其他工具消费
 python3 -m tools.project_status --json
+
+# 检查推荐的 910C workflow 配置
+make workflow-check
+make contract-plan
 ```
 
 构建产物放在 `dist/`，临时 benchmark 数据放在被忽略的本地目录。提交前只保留源码、配置、文档和测试。

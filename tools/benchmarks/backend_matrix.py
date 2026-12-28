@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import importlib
+import json
 from pathlib import Path
 
 ROOT = Path(__file__).parents[2]
@@ -39,6 +40,8 @@ def backend_status(module_name: str, operator: str) -> str:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--strict", action="store_true")
+    parser.add_argument("--json", action="store_true", help="emit machine-readable coverage")
+    parser.add_argument("--output", type=Path, help="write JSON coverage to a file")
     arguments = parser.parse_args()
     for module_name in BACKENDS.values():
         importlib.import_module(module_name)
@@ -48,9 +51,36 @@ def main() -> None:
         for module_name in BACKENDS.values():
             statuses.append(backend_status(module_name, operator))
         rows.append((level, operator, *statuses))
-    print("level\toperator\tascendc\ttilelang\ttriton")
-    for row in rows:
-        print("\t".join(row))
+    if arguments.json or arguments.output:
+        payload = {
+            "operators": [
+                {
+                    "level": level,
+                    "operator": operator,
+                    "ascendc": ascendc,
+                    "tilelang": tilelang,
+                    "triton": triton,
+                }
+                for level, operator, ascendc, tilelang, triton in rows
+            ],
+            "summary": {
+                backend: {
+                    status: sum(row[index] == status for row in rows)
+                    for status in ("native", "reference_adapter", "missing")
+                }
+                for index, backend in zip((2, 3, 4), ("ascendc", "tilelang", "triton"), strict=True)
+            },
+        }
+        rendered = json.dumps(payload, ensure_ascii=False, indent=2) + "\n"
+        if arguments.output:
+            arguments.output.parent.mkdir(parents=True, exist_ok=True)
+            arguments.output.write_text(rendered, encoding="utf-8")
+        if arguments.json:
+            print(rendered, end="")
+    else:
+        print("level\toperator\tascendc\ttilelang\ttriton")
+        for row in rows:
+            print("\t".join(row))
     if arguments.strict and any(status != "native" for row in rows for status in row[2:]):
         raise SystemExit("backend coverage is incomplete")
 

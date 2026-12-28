@@ -261,6 +261,27 @@ profiling/
 !/.agents/skills/ai-infra-optimization/**
 !/.agents/skills/cannbench-operator-workflow/
 !/.agents/skills/cannbench-operator-workflow/**
+!/.agents/skills/cannkernelbench-operator-workflow/
+!/.agents/skills/cannkernelbench-operator-workflow/**
+!/.agents/skills/cannkernelbench-task-contract/
+!/.agents/skills/cannkernelbench-task-contract/**
+!/.agents/skills/cannkernelbench-ascendc-environment/
+!/.agents/skills/cannkernelbench-ascendc-environment/**
+!/.agents/skills/cannkernelbench-operator-design/
+!/.agents/skills/cannkernelbench-operator-design/**
+!/.agents/skills/cannkernelbench-precision/
+!/.agents/skills/cannkernelbench-precision/**
+!/.agents/skills/cannkernelbench-performance/
+!/.agents/skills/cannkernelbench-performance/**
+!/.agents/skills/cannkernelbench-candidate-evolution/
+!/.agents/skills/cannkernelbench-candidate-evolution/**
+!/.agents/skills/cannkernelbench-delivery/
+!/.agents/skills/cannkernelbench-delivery/**
+!/.agents/skills/cannkernelbench-knowledge/
+!/.agents/skills/cannkernelbench-knowledge/**
+!/.agents/skills/third_party/
+!/.agents/skills/third_party/**
+!/.agents/skills/THIRD_PARTY_NOTICES.md
 !/.agents/skills/code-review/
 !/.agents/skills/code-review/**
 

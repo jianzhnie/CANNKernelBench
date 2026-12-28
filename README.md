@@ -119,6 +119,19 @@ CANNKernelBench/
 │   ├── packaging/              # 提交 ZIP 构建与校验
 │   └── rsi/                    # RSI campaign、评分与快照构建
 ├── config/                     # 执行目标和评分阈值
+│   ├── hardware_910c.yaml      # Ascend 910C / A3 硬件基线
+│   └── agent_workflow.yaml     # 推荐 Skill 组合与晋级门禁
+├── .agents/skills/             # 本地化 Agent Skills 和许可证声明
+│   ├── cannkernelbench-operator-workflow/  # 总编排入口
+│   ├── cannkernelbench-task-contract/      # 任务契约
+│   ├── cannkernelbench-ascendc-environment/ # 910C 环境
+│   ├── cannkernelbench-operator-design/    # Tiling 和后端设计
+│   ├── cannkernelbench-precision/          # 精度门禁
+│   ├── cannkernelbench-performance/        # 性能闭环
+│   ├── cannkernelbench-candidate-evolution/ # 候选隔离和晋级
+│   ├── cannkernelbench-delivery/           # 交付门禁
+│   ├── cannkernelbench-knowledge/          # 知识卡
+│   └── THIRD_PARTY_NOTICES.md
 ├── docs/                       # 使用指南、平台规则、计划与报告
 ├── tests/                      # 契约、适配器和平台兼容性测试
 ├── Makefile                    # 常用开发命令
@@ -167,6 +180,13 @@ rms_norm = cann_bench.get_operator("rms_norm")
 
 更完整的流程见 [`docs/guides/cannbench_workflow_guide.md`](docs/guides/cannbench_workflow_guide.md)。新增算子文件、命名和验证约定见 [`docs/guides/project_structure.md`](docs/guides/project_structure.md)。
 
+第 1.1 节推荐的 Agent 组合已经本地化到 `.agents/skills/`，并由 `config/agent_workflow.yaml` 统一路由。上游来源和许可证见 `.agents/skills/THIRD_PARTY_NOTICES.md`。先运行下面两个命令检查配置和门禁命令，再进入真实 NPU 流程。
+
+```bash
+make workflow-check
+make contract-plan
+```
+
 ## 文档导航
 
 | 分类 | 入口 |
@@ -175,7 +195,7 @@ rms_norm = cann_bench.get_operator("rms_norm")
 | 工具接入 | [CLI](docs/guides/cannbench_cli_guide.md) · [MCP](docs/guides/cannbench_mcp_guide.md) |
 | Agent Skills | [910C Agent Skills 与 RSI 指南](docs/guides/cannkernelbench_910c_agent_skills_and_rsi_guide.md) |
 | 平台规则 | [提交校验](docs/platform/cannbench_submission_validation.md) · [榜单规则](docs/platform/cannbench_leaderboard_rules.md) |
-| 目标与证据 | [执行目标](docs/planning/execution_goal.md) · [后端覆盖与精度](docs/reports/coverage_and_precision.md) |
+| 目标与证据 | [执行目标](docs/planning/execution_goal.md) · [后端覆盖与精度](docs/reports/coverage_and_precision.md) · [Agent 后端精度基线](docs/reports/agent_backend_precision_baseline.md) |
 
 完整索引见 [`docs/README.md`](docs/README.md)。
 

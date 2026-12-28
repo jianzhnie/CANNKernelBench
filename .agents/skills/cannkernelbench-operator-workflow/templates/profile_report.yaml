@@ -1,0 +1,29 @@
+run_id: <timestamp>-<operator>-<case>
+operator: <operator>
+case_id: 0
+soc: Ascend910C
+target_hardware: 910c
+cann: 9.1.0
+firmware: unknown
+driver: unknown
+commit: <git-sha>
+compile_pass: false
+runtime_pass: false
+precision_pass: false
+timing:
+  warmup: 20
+  iterations: 100
+  median_us: null
+  p10_us: null
+  p90_us: null
+  std_us: null
+profile:
+  mte2_utilization: null
+  mte3_utilization: null
+  vector_utilization: null
+  cube_utilization: null
+  ub_usage_bytes: null
+  block_dim: null
+  synchronization_wait: null
+bottleneck: unknown
+evidence_files: []

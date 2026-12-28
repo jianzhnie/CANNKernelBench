@@ -4,18 +4,26 @@ from __future__ import annotations
 
 import hashlib
 import json
+import sys
 from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
 
 import yaml
 
+from tools.workflow_config import load_hardware_config
 
-ROOT = Path(__file__).resolve().parents[2]
+
 CASES = ROOT / "official-tasks" / "level1" / "exp" / "cases.yaml"
 ADAPTER = Path(__file__).resolve().parent / "exp_adapter.py"
 OUTPUT = ROOT / ".artifacts" / "rsi" / "exp_campaign.json"
+HARDWARE_CONFIG = ROOT / "config" / "hardware_910c.yaml"
 
 
 def main() -> None:
+    hardware = load_hardware_config(HARDWARE_CONFIG)
     records = yaml.safe_load(CASES.read_text(encoding="utf-8"))["cases"]
     cases = []
     for record in records:
@@ -52,10 +60,13 @@ def main() -> None:
     campaign = {
         "evaluation_backend": "standalone",
         "campaign_id": "cannbench-exp-rsi",
-        "operator": "Exp",
+        "operator": "exp",
         "description": "Optimize the standalone CANNBench Exp entry point while preserving all official cases and numerical semantics.",
-        "soc": "Ascend910B4",
-        "cann_version": "9.1.0",
+        "soc": hardware["soc"],
+        "target_hardware": hardware["target_hardware"],
+        "architecture": hardware["architecture"],
+        "cann_version": hardware["cann_version"],
+        "hardware_config": str(HARDWARE_CONFIG.relative_to(ROOT)),
         "device": "0",
         "dsl": "triton",
         "adapter": ADAPTER.name,

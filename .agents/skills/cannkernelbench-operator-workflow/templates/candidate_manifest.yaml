@@ -1,0 +1,27 @@
+schema_version: 1
+candidate_id: <candidate_id>
+operator: <operator>
+level: <level>
+target_hardware: 910c
+soc: Ascend910C
+backend: ascendc
+parent_reference: <reference_candidate_or_baseline>
+commit: <git_commit>
+changed_paths:
+  - cann_bench/ascendc/<operator>.py
+gates:
+  compile_pass: false
+  runtime_pass: false
+  precision_pass: false
+  package_pass: false
+no_regression: false
+repeated_runs: 0
+coefficient_of_variation: null
+profile_reports: []
+artifacts:
+  task_card: <task_card.yaml>
+  cpu_contract: <cpu_contract.json>
+  npu_precision: <npu_precision.json>
+  profile_summary: <profile_summary.json>
+  delivery: <delivery.json>
+state: created

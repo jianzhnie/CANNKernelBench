@@ -1,0 +1,408 @@
+schema_version: 2
+name: cannkernelbench_910c_agent_workflow
+status: active
+hardware_config: config/hardware_910c.yaml
+task_contract_root: official-tasks
+candidate_root: .artifacts/rsi
+knowledge_root: .artifacts/rsi/knowledge
+execution:
+  base_branch: main
+  isolation: required
+  worktree_root: .artifacts/rsi/worktrees
+  branch_template: rsi/<operator>/<campaign>/<candidate>
+  max_parallel_candidates: 8
+  one_operator_per_cycle: true
+  frozen_inputs:
+  - official-tasks
+  - config/hardware_910c.yaml
+  - config/agent_workflow.yaml
+external_skill_providers:
+  cannbot:
+    source: https://gitcode.com/cann/cannbot
+    install_policy: manual
+    pin_required: true
+    purpose: Ascend environment, design, precision, profiling, and knowledge workflows
+  forgekernel:
+    source: https://github.com/OpenBMB/ForgeKernel
+    install_policy: manual
+    pin_required: true
+    purpose: milestone, reference promotion, hardware knowledge, and lever pricing
+      patterns
+  kda:
+    source: https://github.com/NVlabs/kda
+    install_policy: manual
+    pin_required: true
+    purpose: task contracts, isolated Judge, holdout cases, and agent loop patterns
+backends:
+  target:
+  - ascendc
+  - triton
+  - tilelang
+  reference: torch
+  bringup: torch_npu
+  routing:
+    level1:
+      primary: triton
+      fallback: ascendc
+      validation:
+      - triton
+      - ascendc
+      - tilelang
+    level2:
+      primary: ascendc
+      fallback: triton
+      validation:
+      - ascendc
+      - triton
+      - tilelang
+    level3:
+      primary: ascendc
+      fallback: tilelang
+      validation:
+      - ascendc
+      - triton
+      - tilelang
+    level4:
+      primary: ascendc
+      fallback: tilelang
+      validation:
+      - ascendc
+      - triton
+      - tilelang
+    level5:
+      primary: ascendc
+      fallback: tilelang
+      validation:
+      - ascendc
+      - triton
+      - tilelang
+skills:
+- id: operator-workflow
+  provider:
+  - cannkernelbench
+  source: .agents/skills/cannkernelbench-operator-workflow
+  upstream:
+  - CANNKernelBench:local-orchestration
+  role: Route every operator cycle through the local task, design, precision, performance,
+    promotion, delivery, and knowledge skills.
+  entrypoint: .agents/skills/cannkernelbench-operator-workflow/SKILL.md
+- id: task-contract
+  provider:
+  - cannkernelbench
+  source: .agents/skills/cannkernelbench-task-contract
+  role: Freeze signature, shapes, dtypes, attributes, golden, holdout cases, and tolerance
+    provenance.
+  entrypoint: .agents/skills/cannkernelbench-task-contract/SKILL.md
+  upstream:
+  - KDA:kernel-task-contract
+- id: ascendc-environment
+  provider:
+  - cannkernelbench
+  role: Validate Ascend 910C, CANN, compiler, torch_npu, profiler, and architecture
+    availability.
+  entrypoint: .agents/skills/cannkernelbench-ascendc-environment/SKILL.md
+  source: .agents/skills/cannkernelbench-ascendc-environment
+  upstream:
+  - CANNBot:ascendc-env-check
+  - CANNBot:npu-arch
+  upstream_skills:
+  - ascendc-env-check
+  - ascendc-docs-search
+  - ascendc-api-best-practices
+- id: operator-design
+  provider:
+  - cannkernelbench
+  role: Produce Host Tiling, Device Kernel, layout, backend, and pipeline decisions.
+  entrypoint: .agents/skills/cannkernelbench-operator-design/SKILL.md
+  source: .agents/skills/cannkernelbench-operator-design
+  upstream:
+  - CANNBot:ascendc-ops-architect
+  - CANNBot:ascendc-tiling-design
+  - CANNBot:ascendc-simt-tiling-design
+  upstream_skills:
+  - ascendc-ops-architect
+  - ascendc-tiling-design
+  - ascendc-simt-tiling-design
+- id: precision-gate
+  provider:
+  - cannkernelbench
+  role: Run contract, boundary, hidden, numerical, and NPU precision gates.
+  entrypoint: .agents/skills/cannkernelbench-precision/SKILL.md
+  source: .agents/skills/cannkernelbench-precision
+  upstream:
+  - CANNBot:ascendc-st-design
+  - CANNBot:ascendc-whitebox-design
+  - CANNBot:ascendc-precision-debug
+  - CANNBot:ops-precision-standard
+  upstream_skills:
+  - ascendc-st-design
+  - ascendc-whitebox-design
+  - ascendc-precision-debug
+  - ops-precision-standard
+- id: performance-loop
+  provider:
+  - cannkernelbench
+  role: Collect baseline, profile bottlenecks, benchmark candidates, and compare stability.
+  entrypoint: .agents/skills/cannkernelbench-performance/SKILL.md
+  source: .agents/skills/cannkernelbench-performance
+  upstream:
+  - CANNBot:ascendc-perf-optimize
+  - CANNBot:ops-profiling
+  - KDA:kernel-profiling
+  upstream_skills:
+  - ops-perf-optimize
+  - ops-profiling
+  - ascendc-performance-best-practices
+- id: candidate-evolution
+  provider:
+  - cannkernelbench
+  role: Isolate candidates, preserve evidence, price measured levers, promote winners,
+    and record failure boundaries.
+  entrypoint: .agents/skills/cannkernelbench-candidate-evolution/SKILL.md
+  source: .agents/skills/cannkernelbench-candidate-evolution
+  upstream:
+  - ForgeKernel:orchestration
+  - ForgeKernel:lever-pricing
+  - KDA:isolated-judge
+  upstream_skills:
+  - reference-promotion
+  - milestone
+  - hardware-knowledge
+  - lever-pricing
+  - isolated-judge
+  - ralph-loop
+- id: delivery-gate
+  provider:
+  - cannkernelbench
+  role: Validate coverage, build the wheel, verify the archive, and capture platform
+    metadata.
+  entrypoint: .agents/skills/cannkernelbench-delivery/SKILL.md
+  source: .agents/skills/cannkernelbench-delivery
+  upstream:
+  - KDA:engine-checklist
+  upstream_skills:
+  - backend-matrix
+  - packaging
+  - platform-validation
+- id: knowledge-writer
+  provider:
+  - cannkernelbench
+  role: Save API conclusions, profile evidence, failure causes, and reusable 910C
+    recipes.
+  entrypoint: .agents/skills/cannkernelbench-knowledge/SKILL.md
+  source: .agents/skills/cannkernelbench-knowledge
+  upstream:
+  - CANNBot:knowledge-ingest
+  - CANNBot:knowledge-query
+  - ForgeKernel:hardware-knowledge
+  upstream_skills:
+  - knowledge
+  - sentry
+agents:
+  architect:
+    role: Choose backend, layout, tiling, pipeline, and acceptance evidence before
+      implementation.
+    skill: operator-design
+    allowed_paths:
+    - .artifacts/rsi/<operator>/<campaign>/design/
+    forbidden_paths:
+    - official-tasks
+    - cann_bench
+  implementer:
+    role: Implement one candidate in an isolated worktree and record changed paths.
+    skill: candidate-evolution
+    allowed_paths:
+    - cann_bench/<backend>/<operator>.py
+    - cann_bench/<backend>/_runtime.py
+    - .artifacts/rsi
+    forbidden_paths:
+    - official-tasks
+    - cann_bench/torch
+    - config/hardware_910c.yaml
+  judge:
+    role: Run static, CPU, NPU, precision, regression, and packaging gates.
+    skill: precision-gate
+    allowed_paths:
+    - .artifacts/rsi
+    forbidden_paths:
+    - official-tasks
+    - cann_bench
+  profiler:
+    role: Collect and summarize 910C evidence without changing candidate source.
+    skill: performance-loop
+    allowed_paths:
+    - .artifacts/rsi/<operator>/<campaign>/profiles/
+    forbidden_paths:
+    - official-tasks
+    - cann_bench
+  reviewer:
+    role: Review evidence, promotion policy, regressions, and delivery metadata.
+    skill: delivery-gate
+    allowed_paths:
+    - .artifacts/rsi
+    - docs/reports
+    forbidden_paths:
+    - official-tasks
+stages:
+  environment:
+    skill: ascendc-environment
+    gate: environment
+    output: .artifacts/rsi/<operator>/<campaign>/environment.json
+  task_contract:
+    skill: task-contract
+    gate: task_contract
+    output: .artifacts/rsi/<operator>/<campaign>/task_card.yaml
+  backend_design:
+    skill: operator-design
+    gate: design
+    output: .artifacts/rsi/<operator>/<campaign>/design/decision.md
+  reference_precision:
+    skill: precision-gate
+    gate: cpu_contract
+    output: .artifacts/rsi/<operator>/<campaign>/gates/cpu_contract.json
+  candidate_implementation:
+    skill: candidate-evolution
+    gate: candidate_isolation
+    output: .artifacts/rsi/<operator>/<campaign>/candidates/<candidate_id>/manifest.yaml
+  npu_precision:
+    skill: precision-gate
+    gate: npu_precision
+    output: .artifacts/rsi/<operator>/<campaign>/gates/npu_precision.json
+  profiling:
+    skill: performance-loop
+    gate: profile_schema
+    output: .artifacts/rsi/<operator>/<campaign>/profiles/<run_id>.yaml
+  promotion:
+    skill: candidate-evolution
+    gate: promotion
+    output: .artifacts/rsi/<operator>/<campaign>/decisions/<candidate_id>.yaml
+  packaging:
+    skill: delivery-gate
+    gate: delivery
+    output: .artifacts/rsi/<operator>/<campaign>/gates/delivery.json
+  knowledge:
+    skill: knowledge-writer
+    gate: knowledge
+    output: .artifacts/rsi/knowledge/<knowledge_id>.yaml
+execution_order:
+- environment
+- task_contract
+- backend_design
+- reference_precision
+- candidate_implementation
+- npu_precision
+- profiling
+- promotion
+- packaging
+- knowledge
+gates:
+  environment:
+    command: python3 .agents/skills/cannkernelbench-operator-workflow/scripts/check_910c_env.py
+      --config config/hardware_910c.yaml --strict
+    required: true
+    evidence: environment.json
+  task_contract:
+    command: python3 .agents/skills/cannkernelbench-operator-workflow/scripts/validate_task_card.py
+      --input <task_card.yaml> --strict
+    required: true
+    evidence: task_card.validation.json
+  design:
+    required: true
+    evidence: design/decision.md
+  candidate_isolation:
+    required: true
+    evidence: candidates/<candidate_id>/manifest.yaml
+  cpu_contract:
+    command: python3 .agents/skills/cannkernelbench-operator-workflow/scripts/run_contract_gate.py
+      --output <cpu_contract.json>
+    required: true
+    evidence: gates/cpu_contract.json
+  npu_precision:
+    command: python3 .agents/skills/cannkernelbench-operator-workflow/scripts/run_npu_benchmark.py
+      --validate-first --output <npu_precision.json>
+    required: true
+    evidence: gates/npu_precision.json
+  profile_schema:
+    command: python3 .agents/skills/cannkernelbench-operator-workflow/scripts/summarize_profile.py
+      --input <profile.yaml> --strict --output <profile_summary.json>
+    required: true
+    evidence: profile_summary.json
+  promotion:
+    command: python3 .agents/skills/cannkernelbench-operator-workflow/scripts/promote_candidate.py
+      --candidate <candidate_manifest.yaml>
+    required: true
+    evidence: decisions/<candidate_id>.yaml
+  delivery:
+    commands:
+    - python3 -m tools.benchmarks.backend_matrix --strict
+    - ./build.sh
+    - python3 -m tools.packaging.verify_submission_archive <archive.zip>
+    required: true
+    evidence: gates/delivery.json
+  knowledge:
+    required: true
+    evidence: knowledge/<knowledge_id>.yaml
+promotion:
+  required_compile_pass: true
+  required_runtime_pass: true
+  required_precision_pass: true
+  required_package_pass: true
+  repeated_runs: 3
+  max_coefficient_of_variation: 0.05
+  require_no_regression: true
+  require_profile_evidence: true
+  require_hardware_match: true
+  require_task_contract_hash: true
+  require_candidate_commit: true
+candidate_states:
+  terminal:
+  - PROMOTED
+  - DISCARDED
+  transitions:
+    GENERATED:
+    - COMPILE_PASS
+    - COMPILE_FAILED
+    - DISCARDED
+    COMPILE_PASS:
+    - PRECISION_PASS
+    - PRECISION_FAILED
+    - DISCARDED
+    PRECISION_PASS:
+    - PERFORMANCE_PASS
+    - PERFORMANCE_FAILED
+    - DISCARDED
+    PERFORMANCE_PASS:
+    - PROMOTED
+    - DISCARDED
+    COMPILE_FAILED:
+    - DISCARDED
+    PRECISION_FAILED:
+    - DISCARDED
+    PERFORMANCE_FAILED:
+    - DISCARDED
+    PROMOTED: []
+    DISCARDED: []
+artifacts:
+  task_card: .artifacts/rsi/<operator>/<campaign>/task_card.yaml
+  campaign: .artifacts/rsi/<operator>/<campaign>/campaign.yaml
+  profile: .artifacts/rsi/<operator>/<campaign>/profiles/<run_id>.yaml
+  candidate: .artifacts/rsi/<operator>/<campaign>/candidates/<candidate_id>
+  decision: .artifacts/rsi/<operator>/<campaign>/decisions/<candidate_id>.yaml
+  report: .artifacts/rsi/<operator>/<campaign>/final_report.md
+  knowledge: .artifacts/rsi/knowledge/<knowledge_id>.yaml
+required_evidence:
+- environment.json
+- task_card.yaml
+- design/decision.md
+- gates/cpu_contract.json
+- gates/npu_precision.json
+- profiles/<run_id>.yaml
+- decisions/<candidate_id>.yaml
+- gates/delivery.json
+- final_report.md
+local_skill_root: .agents/skills
+local_skill_policy:
+  vendor_upstream_code: false
+  require_provenance: true
+  require_license_notice: true
+  cuda_only_skills: excluded

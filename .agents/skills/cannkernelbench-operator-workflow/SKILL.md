@@ -1,0 +1,76 @@
+---
+name: cannkernelbench-operator-workflow
+description: Project-level orchestration for the local CANNKernelBench task, design, precision, performance, candidate, delivery, and knowledge Skills on Ascend 910C.
+---
+
+# CANNKernelBench operator workflow
+
+This is the project entrypoint. It routes work to the local Skills under
+`.agents/skills/` and keeps their outputs tied to the repository's contracts and
+executable gates. The local Skills are focused adaptations of selected
+ForgeKernel, KDA, and CANNBot practices. Their scripts and the project contracts
+remain authoritative.
+
+## Configuration
+
+- Hardware profile: `config/hardware_910c.yaml`
+- Workflow and local Skill registry: `config/agent_workflow.yaml`
+- Task contracts: `official-tasks/<level>/<operator>/`
+- Candidate evidence: `.artifacts/rsi/<operator>/<campaign>/`
+- Local Skill notices: `.agents/skills/THIRD_PARTY_NOTICES.md`
+
+Validate the registry before starting a cycle:
+
+```bash
+python3 -m tools.workflow_config --check
+```
+
+Do not edit `official-tasks` contracts or Golden files during an optimization
+cycle. Store generated reports and logs below `.artifacts/rsi`, which is ignored
+by Git.
+
+## Local Skill routing
+
+| Stage | Local Skill | Required output |
+| --- | --- | --- |
+| Environment | `cannkernelbench-ascendc-environment` | 910C environment evidence |
+| Contract | `cannkernelbench-task-contract` | validated task card |
+| Design | `cannkernelbench-operator-design` | backend and tiling decision |
+| CPU and NPU precision | `cannkernelbench-precision` | contract and precision gates |
+| Candidate evolution | `cannkernelbench-candidate-evolution` | isolated manifest and state |
+| Performance | `cannkernelbench-performance` | benchmark and profile evidence |
+| Delivery | `cannkernelbench-delivery` | package and backend evidence |
+| Knowledge | `cannkernelbench-knowledge` | reusable 910C knowledge card |
+
+## Execution order
+
+Follow `execution_order` in `config/agent_workflow.yaml`:
+
+1. Check the 910C environment and save the environment artifact.
+2. Freeze the task contract and validate the task card.
+3. Select a backend and write the design decision.
+4. Run the CPU contract gate against the PyTorch reference.
+5. Implement one candidate in an isolated worktree.
+6. Run NPU validation before measuring performance.
+7. Collect repeated timings and validate every profile report.
+8. Evaluate promotion policy and preserve a decision artifact.
+9. Run backend, build, and archive delivery checks.
+10. Write a knowledge card from completed evidence.
+
+## Safety rules
+
+- Keep target hardware, CANN version, and candidate commit in every report.
+- Treat `reference_adapter` as a bring-up route, never as native coverage.
+- A skipped case is not a passing case.
+- Unknown profile metrics are `null`, never zero.
+- Never promote a candidate with a failed compile, runtime, precision, package, or hardware-match gate.
+- Use `scripts/rollback_candidate.py` to record a discard and preserve the evidence.
+- Keep the CANN SDK installation read-only.
+- CUDA-only profiling, SASS, SM90, and SM100 guidance is excluded from this
+  910C local skill set.
+
+## Provenance
+
+The selected upstream inspirations and retained license notices are recorded in
+`.agents/skills/THIRD_PARTY_NOTICES.md`. The project does not vendor upstream CUDA kernels or
+third-party SDK files.

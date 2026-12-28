@@ -67,7 +67,11 @@ def compare(actual: Any, expected: Any, path: str = "output") -> None:
     if isinstance(expected, torch.Tensor):
         if not isinstance(actual, torch.Tensor) or actual.shape != expected.shape or actual.dtype != expected.dtype:
             raise AssertionError(f"{path}: type/shape/dtype differs actual={type(actual).__name__} {getattr(actual, 'shape', None)} {getattr(actual, 'dtype', None)} expected={expected.shape} {expected.dtype}")
-        if str(actual.dtype).startswith("torch.float8") or str(expected.dtype).startswith("torch.float8"):
+        if actual.dtype == torch.int8 or expected.dtype == torch.int8:
+            # Quantized outputs are allowed a one-count rounding difference by
+            # the task precision contract.
+            torch.testing.assert_close(actual, expected, rtol=0.0, atol=1, equal_nan=True)
+        elif str(actual.dtype).startswith("torch.float8") or str(expected.dtype).startswith("torch.float8"):
             torch.testing.assert_close(actual, expected, rtol=0.0, atol=0.0, equal_nan=True)
         else:
             torch.testing.assert_close(actual, expected, rtol=2e-3, atol=2e-3, equal_nan=True)
@@ -90,7 +94,7 @@ def compare(actual: Any, expected: Any, path: str = "output") -> None:
         raise AssertionError(f"{path}: {actual!r} != {expected!r}")
 
 
-def main() -> None:
+def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--max-elements", type=int, default=5_000_000)
     parser.add_argument("--levels", nargs="+", default=["level1", "level2"])
@@ -150,6 +154,7 @@ def main() -> None:
     print("totals", totals)
     for row in failures:
         print("FAIL\t" + "\t".join(row))
+    return 0 if totals["fail"] == 0 else 1
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

@@ -1,0 +1,23 @@
+schema_version: 1
+knowledge_id: <knowledge_id>
+operator: <operator>
+operator_family: <family>
+target_hardware: 910c
+soc: Ascend910C
+cann_version: <cann_version>
+backend: <backend>
+claim: <one_observed_claim>
+evidence:
+  source_commit: <git_commit>
+  task_card: <task_card.yaml>
+  profile: <profile.yaml>
+  precision: <precision.json>
+  measured_cases: []
+applicability:
+  shapes: []
+  dtypes: []
+  limitations: []
+rejected_approaches: []
+provenance:
+  upstream: []
+  local_run: <run_id>

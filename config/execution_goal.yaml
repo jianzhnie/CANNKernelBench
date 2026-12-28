@@ -1,6 +1,8 @@
 name: cannbench_all_levels
 status: active
 objective: complete_and_validate_all_60_operators
+hardware_profile: config/hardware_910c.yaml
+workflow_profile: config/agent_workflow.yaml
 operator_count: 60
 levels:
   - level1

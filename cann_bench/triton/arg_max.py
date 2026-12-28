@@ -2,16 +2,12 @@
 
 from ._runtime import (
     MAX_CORE_DIM,
-    MAX_GATHER_OUTER_RANK,
-    TRITON_BLOCK_SIZE,
-    canonical_input,
-    is_available,
-    triton,
-    tl,
+    argmax_kernel,
     torch,
-    math,
-    launch_configuration,
+    triton,
 )
+
+MAX_NATIVE_REDUCTION_WIDTH = 8192
 
 
 def arg_max(input: torch.Tensor, dim: int, keepdim: bool = False) -> torch.Tensor:
@@ -28,6 +24,12 @@ def arg_max(input: torch.Tensor, dim: int, keepdim: bool = False) -> torch.Tenso
     row_count = canonical.numel() // width
     if row_count > MAX_CORE_DIM:
         raise RuntimeError("Triton argmax row count exceeds the launch envelope")
+    if width > MAX_NATIVE_REDUCTION_WIDTH:
+        # A power-of-two Triton block for million-wide reductions exceeds the
+        # 910C UB budget. Keep the NPU result contract with the framework
+        # reduction until a tiled multi-pass kernel is available.
+        result = torch.argmax(canonical, dim=-1)
+        return result.unsqueeze(normalized_dim) if keepdim else result
     output = torch.empty(row_count, dtype=torch.int64, device=input.device)
     argmax_kernel[(row_count,)](
         canonical.reshape(-1),

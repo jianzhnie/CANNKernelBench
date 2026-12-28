@@ -1,0 +1,35 @@
+schema_version: 1
+campaign_id: <operator>-910c-rsi-001
+operator: <operator>
+level: <level>
+target_hardware: 910c
+soc: Ascend910C
+cann_version: 9.1.0
+backend: ascendc
+reference:
+  module: official-tasks/<level>/<operator>/golden.py
+  entry: <operator>
+  baseline: cann_bench/torch/<module>.py
+cases:
+  source: official-tasks/<level>/<operator>/cases.yaml
+  public: all
+  holdout: .artifacts/rsi/<operator>/<campaign_id>/holdout
+search:
+  max_candidates: 8
+  max_cycles: 10
+  mutation_scope:
+    - host_tiling
+    - block_dim
+    - ub_tile
+    - double_buffer
+    - vector_pipeline
+    - dtype_accumulation
+acceptance:
+  compile_pass: true
+  runtime_pass: true
+  precision_pass: true
+  package_pass: true
+  repeated_runs: 3
+  max_cv: 0.05
+  require_no_regression: true
+artifacts: .artifacts/rsi/<operator>/<campaign_id>

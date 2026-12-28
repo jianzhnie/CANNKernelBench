@@ -2,16 +2,12 @@
 
 from ._runtime import (
     MAX_CORE_DIM,
-    MAX_GATHER_OUTER_RANK,
-    TRITON_BLOCK_SIZE,
-    canonical_input,
-    is_available,
-    triton,
-    tl,
+    top_k_kernel,
     torch,
-    math,
-    launch_configuration,
+    triton,
 )
+
+MAX_NATIVE_REDUCTION_WIDTH = 8192
 
 
 def top_k(
@@ -42,6 +38,12 @@ def top_k(
     row_count = canonical.numel() // width
     if row_count > MAX_CORE_DIM:
         raise RuntimeError("Triton top_k row count exceeds the launch envelope")
+    if width > MAX_NATIVE_REDUCTION_WIDTH:
+        values, indices = torch.topk(canonical, k, dim=-1, largest=largest)
+        return (
+            values.movedim(-1, normalized_dim),
+            indices.movedim(-1, normalized_dim),
+        )
     values = torch.empty(
         (*canonical.shape[:-1], k), dtype=input.dtype, device=input.device
     )

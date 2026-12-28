@@ -1,0 +1,49 @@
+schema_version: 1
+name: ascend910c_a3
+soc: Ascend910C
+target_hardware: 910c
+architecture: A3
+cann_version: 9.1.0
+python_version: "3.12"
+torch_version: "2.14"
+torch_npu_version: "2.14"
+device:
+  default: npu:0
+  require_npu: true
+  expected_chip_names:
+    - Ascend910C
+runtime:
+  ascend_home_env: ASCEND_HOME_PATH
+  compiler: bisheng
+  required_commands:
+    - npu-smi
+    - msprof
+  optional_commands:
+    - npu-compute
+    - npu-objdump
+profiling:
+  tools:
+    - msprof
+    - npu-compute
+    - npu-objdump
+  required_fields:
+    - run_id
+    - operator
+    - case_id
+    - soc
+    - target_hardware
+    - cann
+    - commit
+    - compile_pass
+    - runtime_pass
+    - precision_pass
+    - timing
+    - profile
+  nullable_metrics:
+    - mte2_utilization
+    - mte3_utilization
+    - vector_utilization
+    - cube_utilization
+    - ub_usage_bytes
+    - block_dim
+    - synchronization_wait
