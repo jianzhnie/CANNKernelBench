@@ -14,13 +14,13 @@ from typing import Literal
 
 import torch
 
-from kernelbench.cann_bench.torch.elementwise import exp as exp_raw
-from kernelbench.cann_bench.torch.elementwise import swi_glu_raw
-from kernelbench.cann_bench.torch.reductions import (
+from cann_bench.torch.elementwise import exp as exp_raw
+from cann_bench.torch.elementwise import swi_glu_raw
+from cann_bench.torch.reductions import (
     dynamic_quant as dynamic_quant_raw,
     rms_norm as rms_norm_raw,
 )
-from kernelbench.cann_bench.torch.reductions import softmax as softmax_raw
+from cann_bench.torch.reductions import softmax as softmax_raw
 
 TensorOperation = Callable[[torch.Tensor], torch.Tensor]
 OperatorName = Literal["dynamic_quant", "exp", "swi_glu", "rms_norm", "softmax"]
@@ -38,18 +38,18 @@ ROUTES = (
     Route("raw_pytorch", None),
     Route(
         "torch_npu",
-        "kernelbench.cann_bench.torch_npu",
+        "cann_bench.torch_npu",
     ),
     Route(
-        "ascendc", "kernelbench.cann_bench.ascendc"
+        "ascendc", "cann_bench.ascendc"
     ),
     Route(
         "tilelang",
-        "kernelbench.cann_bench.tilelang",
+        "cann_bench.tilelang",
     ),
     Route(
         "triton_ascend",
-        "kernelbench.cann_bench.triton",
+        "cann_bench.triton",
     ),
 )
 
@@ -62,7 +62,7 @@ def synchronize(device: torch.device) -> None:
 
 def configure_triton_compiler() -> None:
     """Use the C++20 compiler mode required by the bundled Torch headers."""
-    wrapper = Path(tempfile.gettempdir()) / "kernelbench-cxx20"
+    wrapper = Path(tempfile.gettempdir()) / "cannbench-cxx20"
     if not wrapper.exists():
         wrapper.write_text(
             "#!/usr/bin/env bash\n"

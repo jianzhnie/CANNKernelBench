@@ -5,8 +5,7 @@ inferring support from the PyTorch baseline. Run the matrix inside the CANN
 container before each NPU campaign.
 
 ```bash
-PYTHONPATH=/home/jianzhnie/llmtuner/llm/Ascend-Kernel \
-  python3 -m kernelbench.tools.benchmarks.backend_matrix
+python3 -m tools.benchmarks.backend_matrix
 ```
 
 `native` means the backend module has a backend-specific implementation entry
@@ -19,6 +18,5 @@ means the backend has no callable route.
 The strict form is useful as a completion gate.
 
 ```bash
-PYTHONPATH=/home/jianzhnie/llmtuner/llm/Ascend-Kernel \
-  python3 -m kernelbench.tools.benchmarks.backend_matrix --strict
+python3 -m tools.benchmarks.backend_matrix --strict
 ```

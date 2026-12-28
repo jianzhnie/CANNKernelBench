@@ -8,7 +8,7 @@ from functools import cache
 import torch
 
 MAX_CORE_DIM = 65535
-TILELANG_BLOCK_SIZE = int(os.environ.get("KERNELBENCH_TILELANG_BLOCK_SIZE", "2048"))
+TILELANG_BLOCK_SIZE = int(os.environ.get("CANNBENCH_TILELANG_BLOCK_SIZE", "2048"))
 
 
 def launch_configuration(

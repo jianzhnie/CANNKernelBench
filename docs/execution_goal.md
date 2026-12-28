@@ -1,11 +1,11 @@
-# KernelBench execution goal
+# CANNBench execution goal
 
 Status: active. The corrected goal separates implementation completion from score evidence.
 
 ## Active objective
 
 Complete all 60 official operators across Level 1 through Level 5 in the
-standalone `kernelbench/` tree with independent Ascend C, TileLang-Ascend, and
+standalone CANNBench tree with independent Ascend C, TileLang-Ascend, and
 Triton-Ascend implementations. Each implementation must pass the independent
 PyTorch golden comparison, receive synchronized NPU precision evidence, and go
 through CANN RSI performance iterations.
@@ -44,10 +44,10 @@ metadata covers only a subset of the operators. The strict coverage command is
 the authoritative next gate.
 
 ```bash
-PYTHONPATH=. python3 -m kernelbench.tools.benchmarks.backend_matrix --strict
+python3 -m tools.benchmarks.backend_matrix --strict
 ```
 
 The goal remains active until all gates pass and the platform score exceeds
 8,000.
 
-The machine-readable thresholds are stored in `kernelbench/config/execution_goal.yaml`. The platform-aligned local scorer is `tools/rsi/score_cannbench_local.py` and requires per-case `baseline_us` and `hardware_us` anchors. The existing 9,421.243-point snapshot came from the legacy CPU/NPU speedup diagnostic, so it is below the active HAP threshold in both meaning and value. It does not provide platform score evidence.
+The machine-readable thresholds are stored in `config/execution_goal.yaml`. The platform-aligned local scorer is `tools/rsi/score_cannbench_local.py` and requires per-case `baseline_us` and `hardware_us` anchors. The existing 9,421.243-point snapshot came from the legacy CPU/NPU speedup diagnostic, so it is below the active HAP threshold in both meaning and value. It does not provide platform score evidence.

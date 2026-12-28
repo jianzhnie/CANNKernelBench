@@ -121,10 +121,10 @@ Token 只放在环境变量或安全存储中，不写入文档、源码、ZIP �
 每个算子在本地都要读取以下文件：
 
 ```text
-kernelbench/official-tasks/<level>/<operator>/desc.md
-kernelbench/official-tasks/<level>/<operator>/proto.yaml
-kernelbench/official-tasks/<level>/<operator>/cases.yaml
-kernelbench/official-tasks/<level>/<operator>/golden.py
+official-tasks/<level>/<operator>/desc.md
+official-tasks/<level>/<operator>/proto.yaml
+official-tasks/<level>/<operator>/cases.yaml
+official-tasks/<level>/<operator>/golden.py
 ```
 
 逐项核对函数签名、属性默认值、dtype、shape、边界分支、误差阈值和所有公开测例。`selected_operators` 只能使用当前 Benchmark 中的正式函数名。
@@ -140,7 +140,7 @@ bash -n submission/build.sh
 python3 -m compileall -q submission/cann_bench
 ```
 
-仓库级修改还要按当前 `AGENTS.md` 执行 `ruff`、`pytest` 和 `pre-commit` 要求。CANNBench 专属代码、测试和打包工具保持在 `kernelbench/` 下。
+仓库级修改还要按当前 `AGENTS.md` 执行 `ruff`、`pytest` 和 `pre-commit` 要求。CANNBench 专属代码、测试和打包工具保持在 `cann_bench/` 与 `tools/` 下。
 
 ### 4.2 目标镜像构建检查
 
@@ -215,7 +215,7 @@ curl -fsS \
   -F "target_hardware=910c" \
   -F "implementation_language=triton_ascend" \
   -F "selected_operators=[\"exp\"]" \
-  -F "job_tag=kernelbench-exp-validation" \
+  -F "job_tag=cannbench-exp-validation" \
   -F "aggregation_token=${CANN_BENCH_AGGREGATION_TOKEN}" \
   -F "is_private=true"
 ```
@@ -314,7 +314,7 @@ curl -fsS -H "Authorization: Bearer ${CANN_BENCH_TOKEN}" \
 └── artifacts.json
 ```
 
-这些文件用于复盘，不应提交到 Git。`kernelbench/` 与主仓库运行时隔离，CANNBench 代码、测试和打包工具全部放在 `kernelbench/`。主仓库提交前执行：
+这些文件用于复盘，不应提交到 Git。本仓库与主仓库运行时隔离，CANNBench 代码、测试和打包工具全部放在 `cann_bench/` 与 `tools/`。主仓库提交前执行：
 
 ```bash
 git status --short

@@ -1,12 +1,12 @@
 # 全等级 CANNBench 算子和 RSI 迭代计划
 
-本文用于跟踪 Level 1 到 Level 5 的 standalone CANNBench 开发。任务契约仍以 `kernelbench/official-tasks/<level>/<operator>/` 下的 `desc.md`、`proto.yaml`、`cases.yaml` 和 `golden.py` 为准。
+本文用于跟踪 Level 1 到 Level 5 的 standalone CANNBench 开发。任务契约仍以 `official-tasks/<level>/<operator>/` 下的 `desc.md`、`proto.yaml`、`cases.yaml` 和 `golden.py` 为准。
 
 ## 当前状态
 
 - 任务目录共 60 个算子，覆盖 Level 1 到 Level 5。
 - 当前交付目标是按照 CANNBench `official-tasks` 2.1.1 的真实评分配置，使本地评分总分超过 10,000，并使同一聚合方案的平台总分超过 8,000。平台 Job 返回的 `overall_score`、`perf_metric`、`score_weight_profile`、精度通过数和每算子分数是唯一有效证据。
-- `kernelbench/cann_bench/` 已导出 60 个正式函数名。
+- `cann_bench/` 已导出 60 个正式函数名。
 - Level 3、Level 4 和 Level 5 已将官方 PyTorch 参考实现复制到 standalone 包内，运行时不读取主仓库源文件。
 - 提交包使用 `cann_bench` distribution name，并由 `build.sh` 检查唯一的 `dist/cann_bench*.whl`。
 - ZIP 结构、skill 规则和压缩完整性已通过本地检查。

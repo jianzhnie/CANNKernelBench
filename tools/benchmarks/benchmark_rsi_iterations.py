@@ -6,8 +6,8 @@ from collections.abc import Callable
 
 import torch
 
-from kernelbench import cann_bench
-from kernelbench.cann_bench.torch.elementwise import (
+import cann_bench
+from cann_bench.torch.elementwise import (
     swi_glu_raw,
 )
 

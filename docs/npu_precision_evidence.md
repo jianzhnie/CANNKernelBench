@@ -1,16 +1,16 @@
 # NPU 精度证据
 
 本文件记录当前工作树的独立 PyTorch golden 与 Ascend NPU 对比结果。验证程序从
-`kernelbench/official-tasks` 加载 golden，从 `kernelbench.cann_bench` 加载候选实现，
+`official-tasks` 加载 golden，从 `cann_bench` 加载候选实现，
 并在比较前同步 NPU。
 
 ## 命令
 
 ```bash
 docker exec hyper-parallel-cann9.1-env bash -lc \
-  'cd /home/jianzhnie/llmtuner/llm/Ascend-Kernel && \
-   export PYTHONPATH=. TASK_QUEUE_ENABLE=0 ASCEND_GLOBAL_LOG_LEVEL=3 && \
-   python3 -m kernelbench.tools.benchmarks.validate_npu \
+  'cd /home/jianzhnie/llmtuner/llm/CANNKernelBench && \
+   export TASK_QUEUE_ENABLE=0 ASCEND_GLOBAL_LOG_LEVEL=3 && \
+   python3 -m tools.benchmarks.validate_npu \
      --levels level1 level2 level3 level4 level5 --max-elements 100000'
 ```
 

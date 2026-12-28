@@ -6,7 +6,7 @@ import pytest
 
 torch = pytest.importorskip("torch")
 functional = importlib.import_module("torch.nn.functional")
-cann_bench = importlib.import_module("kernelbench.cann_bench")
+cann_bench = importlib.import_module("cann_bench")
 
 
 TensorResult = torch.Tensor | tuple[torch.Tensor, ...]

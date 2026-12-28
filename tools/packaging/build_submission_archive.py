@@ -11,8 +11,8 @@ def create_submission_archive(output_path: Path) -> Path:
     """Copy the submission template into a clean archive with one outer directory."""
     if output_path.exists():
         raise FileExistsError(f"submission archive already exists: {output_path}")
-    repository_root = Path(__file__).resolve().parents[3]
-    source_path = repository_root / "kernelbench"
+    repository_root = Path(__file__).resolve().parents[2]
+    source_path = repository_root
     outer_name = "cannbench-all-levels"
     output_path.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(

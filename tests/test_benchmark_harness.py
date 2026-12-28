@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import torch
 
-from kernelbench.tools.benchmarks.benchmark_all import call_operator, tensor_from_case
+from tools.benchmarks.benchmark_all import call_operator, tensor_from_case
 
 
 def test_tensor_from_case_supports_special_float_ranges() -> None:

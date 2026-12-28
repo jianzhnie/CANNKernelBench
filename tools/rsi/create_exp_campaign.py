@@ -51,7 +51,7 @@ def main() -> None:
         )
     campaign = {
         "evaluation_backend": "standalone",
-        "campaign_id": "kernelbench-exp-rsi",
+        "campaign_id": "cannbench-exp-rsi",
         "operator": "Exp",
         "description": "Optimize the standalone CANNBench Exp entry point while preserving all official cases and numerical semantics.",
         "soc": "Ascend910B4",

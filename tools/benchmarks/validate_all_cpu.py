@@ -12,10 +12,10 @@ from typing import Any
 import torch
 import yaml
 
-from kernelbench.tools.benchmarks.benchmark_all import call_operator, tensor_from_case
+from tools.benchmarks.benchmark_all import call_operator, tensor_from_case
 
-TASK_ROOT = Path("kernelbench/official-tasks")
-PACKAGE = importlib.import_module("kernelbench.cann_bench")
+TASK_ROOT = Path("official-tasks")
+PACKAGE = importlib.import_module("cann_bench")
 
 
 def estimate_shape(shape: Any) -> int:

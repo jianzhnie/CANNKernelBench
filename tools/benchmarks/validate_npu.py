@@ -6,8 +6,8 @@ import math
 from pathlib import Path
 from typing import Any
 import torch
-from kernelbench.tools.benchmarks.benchmark_all import call_operator, tensor_from_case
-from kernelbench.tools.benchmarks.benchmark_backends import configure_triton_compiler
+from tools.benchmarks.benchmark_all import call_operator, tensor_from_case
+from tools.benchmarks.benchmark_backends import configure_triton_compiler
 
 
 def estimate_shape(shape: Any) -> int:
@@ -98,8 +98,8 @@ def main() -> None:
     configure_triton_compiler()
     device = torch.device("npu:0")
     torch.npu.set_device(device)
-    root = Path("kernelbench/official-tasks")
-    package = importlib.import_module("kernelbench.cann_bench")
+    root = Path("official-tasks")
+    package = importlib.import_module("cann_bench")
     generator = torch.Generator(device="cpu").manual_seed(20261227)
     totals = {"pass": 0, "fail": 0, "skip": 0}
     failures = []

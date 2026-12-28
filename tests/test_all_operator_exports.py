@@ -10,7 +10,7 @@ import pytest
 
 pytest.importorskip("torch")
 
-cann_bench = importlib.import_module("kernelbench.cann_bench")
+cann_bench = importlib.import_module("cann_bench")
 
 EXPECTED_OPERATORS = tuple(
     sorted(
@@ -34,7 +34,7 @@ def test_all_official_modules_have_matching_callable() -> None:
     backend_root = Path(__file__).parents[1] / "cann_bench" / "torch"
     modules = {
         path.stem: importlib.import_module(
-            f"kernelbench.cann_bench.torch.{path.stem}"
+            f"cann_bench.torch.{path.stem}"
         )
         for path in backend_root.glob("*.py")
         if path.name != "__init__.py"

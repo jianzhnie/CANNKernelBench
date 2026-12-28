@@ -27,8 +27,8 @@ def load_library() -> ctypes.CDLL:
     if compiler is None or not ascend_root:
         raise RuntimeError("Source CANN before using the standalone Ascend C backend")
     source_path = Path(__file__).with_name("ascendc.cpp")
-    with TemporaryDirectory(prefix="kernelbench-ascendc-") as build_directory:
-        library_path = Path(build_directory) / "kernelbench_ascendc.so"
+    with TemporaryDirectory(prefix="cannbench-ascendc-") as build_directory:
+        library_path = Path(build_directory) / "cannbench_ascendc.so"
         command = [
             compiler,
             f"--npu-arch={ASCEND_C_ARCHITECTURE}",

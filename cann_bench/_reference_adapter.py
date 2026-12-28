@@ -26,7 +26,7 @@ def run_reference_adapter(
 ) -> Any:
     """Run the standalone PyTorch contract on an NPU for an adapter probe."""
     _require_npu(inputs)
-    package = importlib.import_module("kernelbench.cann_bench")
+    package = importlib.import_module("cann_bench")
     operation = getattr(package, operator_name)
     return operation(*inputs, **attributes)
 

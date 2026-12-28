@@ -9,9 +9,9 @@ from pathlib import Path
 ROOT = Path(__file__).parents[2]
 TASK_ROOT = ROOT / "official-tasks"
 BACKENDS = {
-    "ascendc": "kernelbench.cann_bench.ascendc",
-    "tilelang": "kernelbench.cann_bench.tilelang",
-    "triton": "kernelbench.cann_bench.triton",
+    "ascendc": "cann_bench.ascendc",
+    "tilelang": "cann_bench.tilelang",
+    "triton": "cann_bench.triton",
 }
 
 

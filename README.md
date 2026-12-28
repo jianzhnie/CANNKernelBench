@@ -56,6 +56,8 @@ CannKernelBench/
 ├── config/execution_goal.yaml   # 目标算子数、等级与评分阈值
 ├── build.sh                     # 构建唯一 wheel：dist/cann_bench*.whl
 ├── setup.py
+├── pyproject.toml               # pytest 与构建配置
+├── conftest.py                  # 让 pytest 直接从仓库根导入 cann_bench / tools
 └── env.md                       # 运行环境与版本清单
 ```
 
@@ -86,25 +88,27 @@ CannKernelBench/
 
 **环境要求**：CANN 9.1.0 / Ascend 910（AArch64）、Python 3.12、PyTorch 2.14、Triton 3.2。完整版本清单见 [env.md](env.md)。
 
+在仓库根目录执行：
+
 ```bash
 # 构建提交 wheel（校验唯一产物 dist/cann_bench*.whl）
 ./build.sh
 
 # 生成并校验平台提交 ZIP
-python3 tools/packaging/build_submission_archive.py --output /tmp/cannbench-all-levels.zip
-python3 tools/packaging/verify_submission_archive.py /tmp/cannbench-all-levels.zip
+python3 -m tools.packaging.build_submission_archive --output /tmp/cannbench-all-levels.zip
+python3 -m tools.packaging.verify_submission_archive /tmp/cannbench-all-levels.zip
 
 # 同步 benchmark（真实 NPU）
-python3 tools/benchmarks/benchmark_all.py --device npu --levels level1 level2
+python3 -m tools.benchmarks.benchmark_all --device npu --levels level1 level2
 
 # 全量 CPU 契约对拍（超限 case 显式跳过，不计为通过）
-python3 tools/benchmarks/validate_all_cpu.py --max-elements 5000000
+python3 -m tools.benchmarks.validate_all_cpu --max-elements 5000000
 
 # 后端覆盖矩阵（strict 作为完成门禁）
-python3 tools/benchmarks/backend_matrix.py --strict
+python3 -m tools.benchmarks.backend_matrix --strict
 
 # 本地 HAP 口径评分
-python3 tools/rsi/score_cannbench_local.py
+python3 -m tools.rsi.score_cannbench_local
 
 # 单元测试
 pytest -q tests

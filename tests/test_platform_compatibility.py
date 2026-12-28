@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from kernelbench.tools.rsi.score_cannbench_local import hap_score
+from tools.rsi.score_cannbench_local import hap_score
 
 PACKAGE_ROOT = Path(__file__).parents[1] / "cann_bench"
 

@@ -4,25 +4,24 @@ This document tracks the level 1 `exp` and `swi_glu` development loop. It keeps 
 
 ## Contract and baseline
 
-The source of truth is `kernelbench/official-tasks/level1/<operator>/`. The public functions are `exp(x, base=-1.0, scale=1.0, shift=0.0)` and `swi_glu(input, dim=-1)`. The baseline computes the official PyTorch formulas, promotes FP16 and BF16 intermediate values to FP32 where required, preserves output dtype, and keeps shape and attribute semantics unchanged.
+The source of truth is `official-tasks/level1/<operator>/`. The public functions are `exp(x, base=-1.0, scale=1.0, shift=0.0)` and `swi_glu(input, dim=-1)`. The baseline computes the official PyTorch formulas, promotes FP16 and BF16 intermediate values to FP32 where required, preserves output dtype, and keeps shape and attribute semantics unchanged.
 
-The implementation and test files are all under `kernelbench/`:
+The implementation and test files are all under the repository root:
 
 ```text
-kernelbench/
-├── cann_bench/torch/elementwise.py
-├── cann_bench/ascendc/
-│   ├── runtime.py
-│   ├── ascendc.cpp
-│   ├── exp.py
-│   └── swi_glu.py
-├── cann_bench/tilelang/
-├── cann_bench/torch_npu/
-└── cann_bench/triton/
-├── tests/test_baseline_operators.py
-├── tests/test_backend_adapters.py
-├── tools/benchmark_rsi_iterations.py
-└── tools/benchmark_backends.py
+CANNKernelBench/
+├── cann_bench/
+│   ├── torch/elementwise.py
+│   ├── ascendc/            # runtime.py, ascendc.cpp, exp.py, swi_glu.py
+│   ├── tilelang/
+│   ├── torch_npu/
+│   └── triton/
+├── tests/
+│   ├── test_baseline_operators.py
+│   └── test_backend_adapters.py
+└── tools/benchmarks/
+    ├── benchmark_rsi_iterations.py
+    └── benchmark_backends.py
 ```
 
 ## Iteration log
@@ -32,7 +31,7 @@ kernelbench/
 | 0 | Raw PyTorch baseline | `exp`, `swi_glu` | CANN 9.1 容器 CPU smoke 和独立参考路径通过 | Keep as the independent reference |
 | 1 | Native `torch_npu.npu_swiglu` dispatch on NPU, PyTorch fallback elsewhere | `swi_glu` | The installed `torch_npu==2.14.0` exposes `npu_swiglu`; NPU timing is unavailable because shared superpod mode is `managed=false` | Use only on NPU and compare against Iteration 0 after a queued Runner result |
 | 1 | Native torch NPU dispatch | `exp`, `swi_glu` | `torch_npu.npu_swiglu` is available. `exp` uses the normal PyTorch NPU dispatch because no dedicated `npu_exp` symbol is installed. NPU timing is unavailable because shared superpod mode is `managed=false` | Keep the independent PyTorch formula as the reference |
-| 2 | Standalone Ascend C, TileLang-Ascend and Triton-Ascend kernels | `exp`, `swi_glu` | Self-contained sources and launchers are implemented under `kernelbench`. 13 contract tests pass. NPU compilation and timing are pending resource admission | Compare every route against the independent FP32-accumulating reference |
+| 2 | Standalone Ascend C, TileLang-Ascend and Triton-Ascend kernels | `exp`, `swi_glu` | Self-contained sources and launchers are implemented under the repository root. 13 contract tests pass. NPU compilation and timing are pending resource admission | Compare every route against the independent FP32-accumulating reference |
 | 3 | CoreDim-safe persistent tiling | `exp`, `swi_glu` | Triton and TileLang now clamp the launch grid to 65535 and process extra blocks inside each program. Python configuration tests and package validation pass | Retain the change for large cases, then confirm latency and precision on NPU |
 | 4 | CANNBot RSI bounded search | `exp`, `swi_glu` | `kernel-target-driven-rsi` and `ascendc-ops-perf-evolution` are installed. The runner is not started until a campaign, baseline adapter, and queued NPU resource are available | Accept a candidate only after correctness, variance, and package gates pass |
 | 5 | Compile-time Exp fast path | `exp` | Triton specializes the natural exponential case and TileLang omits three vector operations when `base <= 0`, `scale == 1`, and `shift == 0`. Container syntax and 13 contract tests pass. NPU timing is unavailable | Retain only after NPU precision and latency checks confirm the specialization |
@@ -51,11 +50,11 @@ Run the route comparison from the repository root:
 
 ```bash
 export TORCH_DEVICE_BACKEND_AUTOLOAD=0
-python kernelbench/tools/benchmarks/benchmark_rsi_iterations.py --device cpu
-python kernelbench/tools/benchmarks/benchmark_backends.py --operator exp --device cpu --rows 1024 --width 4096
-python kernelbench/tools/benchmarks/benchmark_backends.py --operator swi_glu --device cpu --rows 1024 --width 4096
-pytest -q kernelbench/tests/test_baseline_operators.py
-pytest -q kernelbench/tests/test_backend_adapters.py
+python3 -m tools.benchmarks.benchmark_rsi_iterations --device cpu
+python3 -m tools.benchmarks.benchmark_backends --operator exp --device cpu --rows 1024 --width 4096
+python3 -m tools.benchmarks.benchmark_backends --operator swi_glu --device cpu --rows 1024 --width 4096
+pytest -q tests/test_baseline_operators.py
+pytest -q tests/test_backend_adapters.py
 ```
 
 The current container results are 13 passing contract tests, a valid CANNBench

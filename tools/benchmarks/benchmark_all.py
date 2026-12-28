@@ -15,7 +15,7 @@ import torch
 import yaml
 
 TASK_ROOT = Path(__file__).parents[2] / "official-tasks"
-PACKAGE_NAME = "kernelbench.cann_bench"
+PACKAGE_NAME = "cann_bench"
 DTYPES = {
     "float16": torch.float16,
     "bfloat16": torch.bfloat16,

@@ -6,7 +6,7 @@ from collections.abc import Callable
 
 import torch
 
-from kernelbench import cann_bench
+import cann_bench
 
 BenchmarkResult = torch.Tensor | tuple[torch.Tensor, ...]
 

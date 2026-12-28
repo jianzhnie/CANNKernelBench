@@ -1,7 +1,7 @@
 #include "acl/acl.h"
 #include "kernel_operator.h"
 
-namespace kernelbench {
+namespace cann_bench {
 
 using namespace AscendC;
 constexpr uint32_t kVectorWidth = 2048;
@@ -17,24 +17,24 @@ __aicore__ inline GlobalTensor<float> float_tensor(GM_ADDR address) {
     return tensor;
 }
 
-}  // namespace kernelbench
+}  // namespace cann_bench
 
 extern "C" [[bisheng::core_ratio(0, 1)]] __global__ __aicore__
-void kernelbench_exp(GM_ADDR input, GM_ADDR output, uint32_t count, float scale,
+void cann_bench_exp(GM_ADDR input, GM_ADDR output, uint32_t count, float scale,
                      float shift, float base_log) {
     if ASCEND_IS_AIC {
         return;
     }
     AscendC::TPipe pipe;
-    auto input_tensor = kernelbench::float_tensor(input);
-    auto output_tensor = kernelbench::float_tensor(output);
-    auto values = kernelbench::vector_buffer(0);
-    for (uint32_t offset = AscendC::GetBlockIdx() * kernelbench::kVectorWidth;
+    auto input_tensor = cann_bench::float_tensor(input);
+    auto output_tensor = cann_bench::float_tensor(output);
+    auto values = cann_bench::vector_buffer(0);
+    for (uint32_t offset = AscendC::GetBlockIdx() * cann_bench::kVectorWidth;
          offset < count;
-         offset += AscendC::GetBlockNum() * kernelbench::kVectorWidth) {
-        uint32_t width = count - offset < kernelbench::kVectorWidth
+         offset += AscendC::GetBlockNum() * cann_bench::kVectorWidth) {
+        uint32_t width = count - offset < cann_bench::kVectorWidth
                              ? count - offset
-                             : kernelbench::kVectorWidth;
+                             : cann_bench::kVectorWidth;
         DataCopy(values, input_tensor[offset], width);
         AscendC::PipeBarrier<PIPE_ALL>();
         Muls(values, values, scale, width);
@@ -51,25 +51,25 @@ void kernelbench_exp(GM_ADDR input, GM_ADDR output, uint32_t count, float scale,
 }
 
 extern "C" [[bisheng::core_ratio(0, 1)]] __global__ __aicore__
-void kernelbench_swiglu(GM_ADDR first, GM_ADDR second, GM_ADDR output,
+void cann_bench_swiglu(GM_ADDR first, GM_ADDR second, GM_ADDR output,
                         uint32_t count) {
     if ASCEND_IS_AIC {
         return;
     }
     AscendC::TPipe pipe;
-    auto first_tensor = kernelbench::float_tensor(first);
-    auto second_tensor = kernelbench::float_tensor(second);
-    auto output_tensor = kernelbench::float_tensor(output);
-    auto first_values = kernelbench::vector_buffer(0);
-    auto second_values = kernelbench::vector_buffer(1);
-    auto denominator = kernelbench::vector_buffer(2);
-    auto activated = kernelbench::vector_buffer(3);
-    for (uint32_t offset = AscendC::GetBlockIdx() * kernelbench::kVectorWidth;
+    auto first_tensor = cann_bench::float_tensor(first);
+    auto second_tensor = cann_bench::float_tensor(second);
+    auto output_tensor = cann_bench::float_tensor(output);
+    auto first_values = cann_bench::vector_buffer(0);
+    auto second_values = cann_bench::vector_buffer(1);
+    auto denominator = cann_bench::vector_buffer(2);
+    auto activated = cann_bench::vector_buffer(3);
+    for (uint32_t offset = AscendC::GetBlockIdx() * cann_bench::kVectorWidth;
          offset < count;
-         offset += AscendC::GetBlockNum() * kernelbench::kVectorWidth) {
-        uint32_t width = count - offset < kernelbench::kVectorWidth
+         offset += AscendC::GetBlockNum() * cann_bench::kVectorWidth) {
+        uint32_t width = count - offset < cann_bench::kVectorWidth
                              ? count - offset
-                             : kernelbench::kVectorWidth;
+                             : cann_bench::kVectorWidth;
         DataCopy(first_values, first_tensor[offset], width);
         DataCopy(second_values, second_tensor[offset], width);
         AscendC::PipeBarrier<PIPE_ALL>();
@@ -89,7 +89,7 @@ void kernelbench_swiglu(GM_ADDR first, GM_ADDR second, GM_ADDR output,
 }
 
 extern "C" [[bisheng::core_ratio(0, 1)]] __global__ __aicore__
-void kernelbench_gcd(GM_ADDR first, GM_ADDR second, GM_ADDR output,
+void cann_bench_gcd(GM_ADDR first, GM_ADDR second, GM_ADDR output,
                      uint32_t count) {
     if ASCEND_IS_AIC {
         return;
@@ -113,7 +113,7 @@ void kernelbench_gcd(GM_ADDR first, GM_ADDR second, GM_ADDR output,
 }
 
 extern "C" [[bisheng::core_ratio(0, 1)]] __global__ __aicore__
-void kernelbench_argmax(GM_ADDR input, GM_ADDR output, uint32_t rows,
+void cann_bench_argmax(GM_ADDR input, GM_ADDR output, uint32_t rows,
                         uint32_t width) {
     if ASCEND_IS_AIC {
         return;
@@ -140,26 +140,26 @@ void kernelbench_argmax(GM_ADDR input, GM_ADDR output, uint32_t rows,
 extern "C" int launch_exp(void* stream, uint32_t grid, uint8_t* input,
                            uint8_t* output, uint32_t count, float scale,
                            float shift, float base_log) {
-    kernelbench_exp<<<grid, nullptr, stream>>>(input, output, count, scale, shift,
+    cann_bench_exp<<<grid, nullptr, stream>>>(input, output, count, scale, shift,
                                                 base_log);
     return aclrtPeekAtLastError(ACL_RT_THREAD_LEVEL);
 }
 
 extern "C" int launch_swiglu(void* stream, uint32_t grid, uint8_t* first,
                               uint8_t* second, uint8_t* output, uint32_t count) {
-    kernelbench_swiglu<<<grid, nullptr, stream>>>(first, second, output, count);
+    cann_bench_swiglu<<<grid, nullptr, stream>>>(first, second, output, count);
     return aclrtPeekAtLastError(ACL_RT_THREAD_LEVEL);
 }
 
 extern "C" int launch_gcd(void* stream, uint32_t grid, uint8_t* first,
                            uint8_t* second, uint8_t* output, uint32_t count) {
-    kernelbench_gcd<<<grid, nullptr, stream>>>(first, second, output, count);
+    cann_bench_gcd<<<grid, nullptr, stream>>>(first, second, output, count);
     return aclrtPeekAtLastError(ACL_RT_THREAD_LEVEL);
 }
 
 extern "C" int launch_argmax(void* stream, uint32_t grid, uint8_t* input,
                               uint8_t* output, uint32_t rows,
                               uint32_t width) {
-    kernelbench_argmax<<<grid, nullptr, stream>>>(input, output, rows, width);
+    cann_bench_argmax<<<grid, nullptr, stream>>>(input, output, rows, width);
     return aclrtPeekAtLastError(ACL_RT_THREAD_LEVEL);
 }

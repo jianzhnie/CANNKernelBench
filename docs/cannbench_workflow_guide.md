@@ -34,7 +34,7 @@ flowchart LR
 | 最新 / 接受提交的版本 | `2.1.1` | 提交入口以 `submission_version` 和 `accepted_submission_versions` 为准 |
 | 榜单发布版本 | `2.1` | 方案榜单按前两位版本（如 `2.1`）聚合筛选 |
 | 算子规模 | 60 个算子，1200 条公开测例，Level 1–5 | 另有隐藏测例（`has_hidden_bundle`）用于防过拟合复测 |
-| 本地对应目录 | `kernelbench/official-tasks/level1` ~ `level5` | 每个算子目录含 4 个规格文件 |
+| 本地对应目录 | `official-tasks/level1` ~ `level5` | 每个算子目录含 4 个规格文件 |
 
 各等级在本地的算子数量分布：Level 1 有 2 个、Level 2 有 13 个、Level 3 有 27 个、Level 4 有 13 个、Level 5 有 5 个，共 60 个，覆盖逐元素、卷积、归约、矩阵收缩、融合算子、量化、注意力等类别。
 
@@ -72,7 +72,7 @@ curl -fsSL https://cannbench.com/api/meta/mcp-version | jq .
 
 ## 3. 第一步：读懂算子任务规格（契约）
 
-本地 `kernelbench/official-tasks/<level>/<op>/` 下的 4 个文件就是算子生成的“考纲”，官网首页也把这四者定义为评测契约：
+本地 `official-tasks/<level>/<op>/` 下的 4 个文件就是算子生成的“考纲”，官网首页也把这四者定义为评测契约：
 
 | 文件 | 作用 | 生成算子时要关注什么 |
 |---|---|---|
@@ -409,7 +409,7 @@ flowchart TD
 
 下面是一条可以照着执行的最短路径：
 
-1. **读规格**：打开本地 `kernelbench/official-tasks/level1/exp/` 的 `proto.yaml` 和 `desc.md`，确认函数签名 `exp(x, base=-1.0, scale=1.0, shift=0.0)`。
+1. **读规格**：打开本地 `official-tasks/level1/exp/` 的 `proto.yaml` 和 `desc.md`，确认函数签名 `exp(x, base=-1.0, scale=1.0, shift=0.0)`。
 2. **写实现**：参考 `tilelang_cann_example` 或 `triton_ascend_cann_example` 模板，在 `cann_bench/exp.py` 实现 Ascend NPU 上的 kernel，并在 `cann_bench/__init__.py` 写 `from .exp import exp`。
 3. **本地对拍**：遍历 `cases.yaml` 的 shape/dtype/attrs，与 `golden.py` 计算结果比较精度，同时跑几个非公开对齐尺寸防止过拟合。
 4. **打包**：在包含 `build.sh`、`setup.py`、`cann_bench/` 的目录中生成 `submission.zip`（控制在 10 MiB 内、无符号链接、`..` 路径和缓存垃圾）。

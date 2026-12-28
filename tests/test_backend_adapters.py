@@ -9,12 +9,12 @@ torch = pytest.importorskip("torch")
 
 
 BACKEND_MODULES = (
-    "kernelbench.cann_bench.ascendc",
-    "kernelbench.cann_bench.tilelang",
-    "kernelbench.cann_bench.triton",
+    "cann_bench.ascendc",
+    "cann_bench.tilelang",
+    "cann_bench.triton",
 )
 ALL_OPERATORS = importlib.import_module(
-    "kernelbench.cann_bench._operator_catalog"
+    "cann_bench._operator_catalog"
 ).ALL_OPERATORS
 
 
@@ -65,7 +65,7 @@ def test_backend_metadata_and_cpu_probe(module_name: str) -> None:
 
 def test_torch_npu_native_operator_metadata() -> None:
     module = importlib.import_module(
-        "kernelbench.cann_bench.torch_npu"
+        "cann_bench.torch_npu"
     )
     assert module.NATIVE_OPERATORS == (
         "cross_entropy_loss",
@@ -163,7 +163,7 @@ def test_backend_rejects_cpu_execution(module_name: str) -> None:
 
 def test_torch_npu_native_routes_reject_cpu_execution() -> None:
     module = importlib.import_module(
-        "kernelbench.cann_bench.torch_npu"
+        "cann_bench.torch_npu"
     )
     values = torch.randn(2, 8, dtype=torch.float32)
     target = torch.zeros(2, dtype=torch.int64)
@@ -178,7 +178,7 @@ def test_torch_npu_native_routes_reject_cpu_execution() -> None:
 
 def test_triton_launch_configuration_clamps_ascend_core_dim() -> None:
     module = importlib.import_module(
-        "kernelbench.cann_bench.triton"
+        "cann_bench.triton"
     )
     element_count = module.MAX_CORE_DIM * module.TRITON_BLOCK_SIZE + 1
 
@@ -191,7 +191,7 @@ def test_triton_launch_configuration_clamps_ascend_core_dim() -> None:
 
 def test_triton_launch_configuration_preserves_small_grid() -> None:
     module = importlib.import_module(
-        "kernelbench.cann_bench.triton"
+        "cann_bench.triton"
     )
 
     grid, blocks_per_program = module.launch_configuration(1024, block_size=256)
@@ -202,7 +202,7 @@ def test_triton_launch_configuration_preserves_small_grid() -> None:
 
 def test_tilelang_launch_configuration_clamps_ascend_core_dim() -> None:
     module = importlib.import_module(
-        "kernelbench.cann_bench.tilelang.runtime"
+        "cann_bench.tilelang.runtime"
     )
     element_count = module.MAX_CORE_DIM * module.TILELANG_BLOCK_SIZE + 1
 
