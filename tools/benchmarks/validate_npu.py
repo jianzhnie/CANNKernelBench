@@ -1,11 +1,14 @@
 from __future__ import annotations
+
 import argparse
 import importlib
 import importlib.util
 import math
 from pathlib import Path
 from typing import Any
+
 import torch
+
 from tools.benchmarks.benchmark_all import call_operator, tensor_from_case
 from tools.benchmarks.benchmark_backends import configure_triton_compiler
 
@@ -19,7 +22,9 @@ def estimate_shape(shape: Any) -> int:
 
 
 def load_golden(task_dir: Path) -> Any:
-    spec = importlib.util.spec_from_file_location(f"npu_golden_{task_dir.parent.name}_{task_dir.name}", task_dir / "golden.py")
+    spec = importlib.util.spec_from_file_location(
+        f"npu_golden_{task_dir.parent.name}_{task_dir.name}", task_dir / "golden.py"
+    )
     if spec is None or spec.loader is None:
         raise ImportError(task_dir / "golden.py")
     module = importlib.util.module_from_spec(spec)
@@ -65,13 +70,23 @@ def move_to_cpu(value: Any) -> Any:
 
 def compare(actual: Any, expected: Any, path: str = "output") -> None:
     if isinstance(expected, torch.Tensor):
-        if not isinstance(actual, torch.Tensor) or actual.shape != expected.shape or actual.dtype != expected.dtype:
-            raise AssertionError(f"{path}: type/shape/dtype differs actual={type(actual).__name__} {getattr(actual, 'shape', None)} {getattr(actual, 'dtype', None)} expected={expected.shape} {expected.dtype}")
+        if (
+            not isinstance(actual, torch.Tensor)
+            or actual.shape != expected.shape
+            or actual.dtype != expected.dtype
+        ):
+            raise AssertionError(
+                f"{path}: type/shape/dtype differs "
+                f"actual={type(actual).__name__} {getattr(actual, 'shape', None)} "
+                f"{getattr(actual, 'dtype', None)} expected={expected.shape} {expected.dtype}"
+            )
         if actual.dtype == torch.int8 or expected.dtype == torch.int8:
             # Quantized outputs are allowed a one-count rounding difference by
             # the task precision contract.
             torch.testing.assert_close(actual, expected, rtol=0.0, atol=1, equal_nan=True)
-        elif str(actual.dtype).startswith("torch.float8") or str(expected.dtype).startswith("torch.float8"):
+        elif str(actual.dtype).startswith("torch.float8") or str(
+            expected.dtype
+        ).startswith("torch.float8"):
             torch.testing.assert_close(actual, expected, rtol=0.0, atol=0.0, equal_nan=True)
         else:
             torch.testing.assert_close(actual, expected, rtol=2e-3, atol=2e-3, equal_nan=True)
@@ -94,16 +109,49 @@ def compare(actual: Any, expected: Any, path: str = "output") -> None:
         raise AssertionError(f"{path}: {actual!r} != {expected!r}")
 
 
+def compare_contract(actual: Any, expected: Any, task_dir: Path) -> None:
+    """Compare outputs while honoring proto.yaml output policies."""
+    import yaml
+
+    outputs = yaml.safe_load((task_dir / "proto.yaml").read_text(encoding="utf-8"))["outputs"]
+    if not isinstance(actual, (tuple, list)) or not isinstance(expected, (tuple, list)):
+        compare(actual, expected)
+        return
+    if len(outputs) == 1 and outputs[0].get("variadic"):
+        if len(actual) != len(expected):
+            raise AssertionError("variadic output length differs from the task contract")
+        for index, (got, want) in enumerate(zip(actual, expected, strict=True)):
+            compare(got, want, f"output[{index}]")
+        return
+    if len(actual) != len(expected) or len(actual) != len(outputs):
+        raise AssertionError("output structure differs from the task contract")
+    for index, (got, want, spec) in enumerate(zip(actual, expected, outputs, strict=True)):
+        if spec.get("compare", True) is False:
+            if not isinstance(got, torch.Tensor) or not isinstance(want, torch.Tensor):
+                raise AssertionError(f"output[{index}] must remain tensor-shaped")
+            if got.shape != want.shape or got.dtype != want.dtype:
+                raise AssertionError(f"output[{index}] shape or dtype differs")
+            continue
+        compare(got, want, f"output[{index}]")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--max-elements", type=int, default=5_000_000)
     parser.add_argument("--levels", nargs="+", default=["level1", "level2"])
+    parser.add_argument(
+        "--backend",
+        choices=["reference", "ascendc", "tilelang", "triton"],
+        default="reference",
+        help="backend module to validate against the official golden",
+    )
     args = parser.parse_args()
     configure_triton_compiler()
     device = torch.device("npu:0")
     torch.npu.set_device(device)
     root = Path("official-tasks")
-    package = importlib.import_module("cann_bench")
+    package_name = "cann_bench" if args.backend == "reference" else f"cann_bench.{args.backend}"
+    package = importlib.import_module(package_name)
     generator = torch.Generator(device="cpu").manual_seed(20261227)
     totals = {"pass": 0, "fail": 0, "skip": 0}
     failures = []
@@ -131,7 +179,14 @@ def main() -> int:
                         shapes = [shapes]
                     if ranges and isinstance(ranges[0], (int, float, str)):
                         ranges = [ranges] * len(shapes)
-                    inputs_cpu = [tensor_from_case(shape, dtype, value_range, torch.device("cpu"), generator) for shape, dtype, value_range in zip(shapes, dtypes, ranges, strict=False)]
+                    inputs_cpu = [
+                        tensor_from_case(
+                            shape, dtype, value_range, torch.device("cpu"), generator
+                        )
+                        for shape, dtype, value_range in zip(
+                            shapes, dtypes, ranges, strict=False
+                        )
+                    ]
                     preprocess = getattr(golden, "get_input", None)
                     if preprocess is not None:
                         kwargs = {"case_name": str(case.get("note", "")), "case_idx": cid}
@@ -141,15 +196,25 @@ def main() -> int:
                                 inputs_cpu = list(processed)
                         except (TypeError, ValueError, RuntimeError):
                             pass
-                    expected = call_operator(reference, clone_value(inputs_cpu), clone_value(case.get("attrs", {})))
-                    actual = call_operator(candidate, clone_value(move_value(inputs_cpu, device)), clone_value(case.get("attrs", {})))
+                    expected = call_operator(
+                        reference,
+                        clone_value(inputs_cpu),
+                        clone_value(case.get("attrs", {})),
+                    )
+                    actual = call_operator(
+                        candidate,
+                        clone_value(move_value(inputs_cpu, device)),
+                        clone_value(case.get("attrs", {})),
+                    )
                     torch.npu.synchronize(device)
-                    compare(move_to_cpu(actual), expected)
+                    compare_contract(move_to_cpu(actual), expected, task_dir)
                     totals["pass"] += 1
                 except Exception as exc:
                     totals["fail"] += 1
                     if len(failures) < 80:
-                        failures.append((key, type(exc).__name__, str(exc).replace("\n", " ")[:350]))
+                        failures.append(
+                            (key, type(exc).__name__, str(exc).replace("\n", " ")[:350])
+                        )
             print(f"completed {level}/{name}", flush=True)
     print("totals", totals)
     for row in failures:

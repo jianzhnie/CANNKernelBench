@@ -74,6 +74,15 @@ def test_torch_npu_native_operator_metadata() -> None:
     )
 
 
+def test_triton_exposes_every_operator_entrypoint() -> None:
+    module = importlib.import_module("cann_bench.triton")
+    assert set(module.NATIVE_OPERATORS) | set(module.COMPOSITE_OPERATORS) == set(
+        ALL_OPERATORS
+    )
+    assert set(module.COMPOSITE_OPERATORS) == set(module.REFERENCE_ADAPTER_OPERATORS)
+    assert all(hasattr(module, operator_name) for operator_name in ALL_OPERATORS)
+
+
 @pytest.mark.parametrize("module_name", BACKEND_MODULES)
 def test_backend_rejects_cpu_execution(module_name: str) -> None:
     module = importlib.import_module(module_name)

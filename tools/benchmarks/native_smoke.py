@@ -47,6 +47,12 @@ def compare_contract(actual: Any, expected: Any, task_dir: Path) -> None:
     if not isinstance(actual, (tuple, list)) or not isinstance(expected, (tuple, list)):
         compare(actual, expected)
         return
+    if len(outputs) == 1 and outputs[0].get("variadic"):
+        if len(actual) != len(expected):
+            raise AssertionError("variadic output length differs from the task contract")
+        for index, (got, want) in enumerate(zip(actual, expected, strict=True)):
+            compare(got, want, f"output[{index}]")
+        return
     if len(actual) != len(expected) or len(actual) != len(outputs):
         raise AssertionError("output structure differs from the task contract")
     for index, (got, want, spec) in enumerate(zip(actual, expected, outputs, strict=True)):
@@ -62,9 +68,11 @@ def compare_contract(actual: Any, expected: Any, task_dir: Path) -> None:
 def run_backend(backend: str, max_elements: int) -> tuple[int, int, int]:
     module = importlib.import_module(f"cann_bench.{backend}")
     native = tuple(getattr(module, "NATIVE_OPERATORS", ()))
+    composite = tuple(getattr(module, "COMPOSITE_OPERATORS", ()))
+    operators = native + tuple(item for item in composite if item not in native)
     generator = torch.Generator(device="cpu").manual_seed(20261227)
     totals = {"pass": 0, "fail": 0, "skip": 0}
-    for operator in native:
+    for operator in operators:
         try:
             task_dir, case = first_case(operator)
             if estimate_elements(case.get("input_shape", [])) > max_elements:

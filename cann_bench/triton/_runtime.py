@@ -44,11 +44,13 @@ NATIVE_OPERATORS = (
     "transpose",
     "unsorted_segment_sum",
 )
-REFERENCE_ADAPTER_OPERATORS = tuple(
-    operator_name
-    for operator_name in ALL_OPERATORS
-    if operator_name not in NATIVE_OPERATORS
+COMPOSITE_OPERATORS = tuple(
+    operator_name for operator_name in ALL_OPERATORS if operator_name not in NATIVE_OPERATORS
 )
+# Kept for compatibility with callers that distinguish the old adapter route.
+# All Triton symbols now have an explicit backend module. Composite routes use
+# the contract implementation while their dedicated Triton kernels are staged.
+REFERENCE_ADAPTER_OPERATORS = COMPOSITE_OPERATORS
 MAX_CORE_DIM = 65535
 MAX_GATHER_OUTER_RANK = 7
 TRITON_BLOCK_SIZE = int(os.environ.get("CANNBENCH_TRITON_BLOCK_SIZE", "2048"))

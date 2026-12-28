@@ -29,9 +29,12 @@ def backend_status(module_name: str, operator: str) -> str:
     """Classify a route as native, adapter-backed, or missing."""
     module = importlib.import_module(module_name)
     native = set(getattr(module, "NATIVE_OPERATORS", ()))
+    composite = set(getattr(module, "COMPOSITE_OPERATORS", ()))
     adapters = set(getattr(module, "REFERENCE_ADAPTER_OPERATORS", ()))
     if operator in native:
         return "native"
+    if operator in composite:
+        return "composite"
     if operator in adapters:
         return "reference_adapter"
     return "missing"
@@ -66,7 +69,7 @@ def main() -> None:
             "summary": {
                 backend: {
                     status: sum(row[index] == status for row in rows)
-                    for status in ("native", "reference_adapter", "missing")
+                    for status in ("native", "composite", "reference_adapter", "missing")
                 }
                 for index, backend in zip((2, 3, 4), ("ascendc", "tilelang", "triton"), strict=True)
             },

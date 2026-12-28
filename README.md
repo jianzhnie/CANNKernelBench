@@ -164,6 +164,7 @@ rms_norm = cann_bench.get_operator("rms_norm")
 | 状态 | 含义 |
 | --- | --- |
 | `native` | 存在后端专属实现入口 |
+| `composite` | 存在独立后端入口，当前组合官方契约算子并保留后续 Triton kernel 下沉点 |
 | `reference_adapter` | 使用参考契约的 NPU 适配路径 |
 | `missing` | 当前没有可调用路径 |
 

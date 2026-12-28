@@ -206,6 +206,11 @@ def call_operator(operator: Any, inputs: list[Any], attrs: dict[str, Any]) -> An
         if parameter.kind
         in (inspect.Parameter.POSITIONAL_OR_KEYWORD, inspect.Parameter.KEYWORD_ONLY)
     }
+    if any(
+        parameter.kind == inspect.Parameter.VAR_KEYWORD
+        for parameter in signature.parameters.values()
+    ):
+        return operator(*inputs, **attrs)
     filtered_attrs = {name: value for name, value in attrs.items() if name in accepted}
     return operator(*inputs, **filtered_attrs)
 

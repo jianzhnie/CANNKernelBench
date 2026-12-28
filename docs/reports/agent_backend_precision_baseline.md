@@ -20,13 +20,13 @@
 
 当前 60 个算子、3 个目标后端的状态如下。
 
-| 后端 | 原生实现 | NPU reference adapter | 缺失入口 |
+| 后端 | 原生实现 | composite / reference adapter | 缺失入口 |
 | --- | ---: | ---: | ---: |
 | Ascend C | 4 | 56 | 0 |
 | TileLang | 5 | 55 | 0 |
-| Triton-Ascend | 23 | 37 | 0 |
+| Triton-Ascend | 23 | 37 composite | 0 |
 
-`reference_adapter` 只表示可以通过 PyTorch/NPU 参考路径执行，不能计入原生后端覆盖。后续原生开发必须按任务契约逐个替换，并保留独立对拍证据。
+Triton-Ascend 当前 60 个算子均有独立模块和公开入口。23 个入口使用 Triton kernel，37 个入口使用独立 composite route 执行官方契约实现。`conv_2d`、`depthwise_conv_2d`、`q4_0_dequant_matmul`、`grid_sampler_3d`、`attention_residual` 和 `dynamic_mx_quant` 的少数边界路径使用 host correctness fallback，以保持冻结 CPU golden 的累加和舍入语义。composite route 保留后续 kernel 下沉点，不能等同于 37 个独立 Triton kernel。
 
 ## CPU 契约对拍
 
@@ -67,7 +67,7 @@ Level 1–2 官方 NPU precision gate 在 `max-elements=200000` 下通过，结�
 - Triton dynamic quant 的宽行归约在 CANN 9.x 上出现少量单计数舍入差异，已增加受边界约束的代数 fallback，并将 int8 比较阈值统一到任务契约。
 - NPU `grid_sampler_3d` nearest 分支的 float16 坐标舍入与 CPU golden 不一致。
 
-项目测试套件在该容器内为 `34 passed`。TileLang-Ascend 当前未安装，TileLang 原生冒烟和 NPU 对拍仍待具备对应运行时的环境执行。
+项目测试套件在该容器内为 `35 passed`。TileLang-Ascend 当前未安装，TileLang 原生冒烟和 NPU 对拍仍待具备对应运行时的环境执行。
 
 `make workflow-check` 通过配置校验并显示实际 `npu-smi` 标签为 `Ascend910`。补齐 `pyproject.toml` 的 PEP 621 元数据后，`build.sh` 已成功生成 `dist/cann_bench-1.0.0-py3-none-any.whl`。
 
@@ -78,4 +78,4 @@ Level 1–2 官方 NPU precision gate 在 `max-elements=200000` 下通过，结�
 3. 安装并验证 TileLang-Ascend 后，先实现与 Triton 共享布局策略的 Level 1–2 算子。
 4. 每个原生实现必须通过 CPU contract、NPU precision、profile schema 和 package gate，才能从 adapter 状态晋级。
 
-当前已经可以用 `make task-cards` 生成并严格校验全部 60 张 task card。task card 只建立开发契约，不代表对应后端已经是原生实现。
+当前已经可以用 `make task-cards` 生成并严格校验全部 60 张 task card。Triton 的 60 个入口在 `max-elements=200000` 的官方 NPU 对拍中得到 `207 pass, 0 fail, 993 skip`。skip 用例需要在更高元素上限下继续执行，composite route 仍需逐算子下沉为专用 Triton kernel。
