@@ -5,6 +5,6 @@ from ._composite import run_reference
 
 def dynamic_mx_quant(*args: Any, **kwargs: Any) -> Any:
     from ..torch.dynamic_mx_quant import dynamic_mx_quant as reference
-    return run_reference(reference, args, kwargs)
+    return run_reference(reference, args, kwargs, host_fallback=True)
 
 __all__=["dynamic_mx_quant"]

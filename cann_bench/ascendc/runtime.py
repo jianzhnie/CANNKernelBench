@@ -101,6 +101,11 @@ def load_library() -> ctypes.CDLL:
         ctypes.c_uint32,
     ]
     library.launch_argmax.restype = ctypes.c_int
+    library.launch_transpose.argtypes = [
+        ctypes.c_void_p, ctypes.c_uint32, ctypes.c_void_p, ctypes.c_void_p,
+        ctypes.c_uint32, ctypes.c_uint32,
+    ]
+    library.launch_transpose.restype = ctypes.c_int
     return library
 
 
@@ -208,3 +213,18 @@ def launch_argmax(input_values: torch.Tensor) -> torch.Tensor:
     if status != 0:
         raise RuntimeError(f"Ascend C argmax launch failed with status {status}")
     return output_values
+
+
+def launch_transpose(input_values: torch.Tensor) -> torch.Tensor:
+    """Launch the standalone Ascend C 2D transpose kernel."""
+    if input_values.ndim != 2:
+        raise ValueError("Ascend C transpose expects a 2D tensor")
+    rows, columns = input_values.shape
+    values = input_values.float().contiguous()
+    output_values = torch.empty((columns, rows), dtype=torch.float32, device=values.device)
+    status = load_library().launch_transpose(
+        stream_pointer(values), 1, values.data_ptr(), output_values.data_ptr(), rows, columns
+    )
+    if status != 0:
+        raise RuntimeError(f"Ascend C transpose launch failed with status {status}")
+    return output_values.to(input_values.dtype)

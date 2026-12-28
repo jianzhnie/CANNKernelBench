@@ -5,6 +5,6 @@ from ._composite import run_reference
 
 def attention_residual(*args: Any, **kwargs: Any) -> Any:
     from ..torch.attention_residual import attention_residual as reference
-    return run_reference(reference, args, kwargs)
+    return run_reference(reference, args, kwargs, host_fallback=True)
 
 __all__=["attention_residual"]

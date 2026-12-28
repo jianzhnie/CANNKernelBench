@@ -1,10 +1,22 @@
-"""Ascend C composite route for ``transpose``."""
+"""Ascend C transpose kernel route."""
+
 from __future__ import annotations
-from typing import Any
-from ._composite import run_reference
 
-def transpose(*args: Any, **kwargs: Any) -> Any:
-    from ..torch.transpose import transpose as reference
-    return run_reference(reference, args, kwargs)
+import torch
 
-__all__=["transpose"]
+from ._runtime import compiler_available
+
+
+def transpose(input: torch.Tensor, perm: list[int]) -> torch.Tensor:
+    if input.device.type != "npu":
+        raise RuntimeError("Ascend C transpose requires an Ascend NPU")
+    if list(perm) != [1, 0] or input.ndim != 2:
+        raise ValueError("Ascend C transpose supports only a 2D [1, 0] permutation")
+    if not compiler_available():
+        raise RuntimeError("Ascend C transpose requires bisheng and ASCEND_HOME_PATH")
+    from .runtime import launch_transpose
+
+    return launch_transpose(input)
+
+
+__all__ = ["transpose"]

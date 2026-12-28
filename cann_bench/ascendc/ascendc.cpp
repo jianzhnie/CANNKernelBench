@@ -136,6 +136,23 @@ void cann_bench_argmax(GM_ADDR input, GM_ADDR output, uint32_t rows,
     }
 }
 
+extern "C" [[bisheng::core_ratio(0, 1)]] __global__ __aicore__
+void cann_bench_transpose(GM_ADDR input, GM_ADDR output, uint32_t rows,
+                           uint32_t columns) {
+    if ASCEND_IS_AIC {
+        return;
+    }
+    auto input_values = reinterpret_cast<__gm__ float *>(input);
+    auto output_values = reinterpret_cast<__gm__ float *>(output);
+    uint32_t total = rows * columns;
+    for (uint32_t index = AscendC::GetBlockIdx(); index < total;
+         index += AscendC::GetBlockNum()) {
+        uint32_t row = index / columns;
+        uint32_t column = index - row * columns;
+        output_values[column * rows + row] = input_values[index];
+    }
+}
+
 
 extern "C" int launch_exp(void* stream, uint32_t grid, uint8_t* input,
                            uint8_t* output, uint32_t count, float scale,
@@ -161,5 +178,12 @@ extern "C" int launch_argmax(void* stream, uint32_t grid, uint8_t* input,
                               uint8_t* output, uint32_t rows,
                               uint32_t width) {
     cann_bench_argmax<<<grid, nullptr, stream>>>(input, output, rows, width);
+    return aclrtPeekAtLastError(ACL_RT_THREAD_LEVEL);
+}
+
+extern "C" int launch_transpose(void* stream, uint32_t grid, uint8_t* input,
+                                  uint8_t* output, uint32_t rows,
+                                  uint32_t columns) {
+    cann_bench_transpose<<<grid, nullptr, stream>>>(input, output, rows, columns);
     return aclrtPeekAtLastError(ACL_RT_THREAD_LEVEL);
 }
