@@ -136,6 +136,7 @@ void kernelbench_argmax(GM_ADDR input, GM_ADDR output, uint32_t rows,
     }
 }
 
+
 extern "C" int launch_exp(void* stream, uint32_t grid, uint8_t* input,
                            uint8_t* output, uint32_t count, float scale,
                            float shift, float base_log) {
