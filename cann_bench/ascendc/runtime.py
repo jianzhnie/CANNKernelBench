@@ -143,6 +143,12 @@ def load_library() -> ctypes.CDLL:
     library.launch_unsorted_segment_sum_f32.restype = ctypes.c_int
     library.launch_unsorted_segment_sum_i32.argtypes = segment_arguments
     library.launch_unsorted_segment_sum_i32.restype = ctypes.c_int
+    topk_arguments = [
+        ctypes.c_void_p, ctypes.c_uint32, ctypes.c_void_p, ctypes.c_void_p,
+        ctypes.c_void_p, ctypes.c_uint32, ctypes.c_uint32, ctypes.c_bool,
+    ]
+    library.launch_topk_f32_1d.argtypes = topk_arguments
+    library.launch_topk_f32_1d.restype = ctypes.c_int
     return library
 
 
@@ -437,3 +443,21 @@ def launch_unsorted_segment_sum(
     if status != 0:
         raise RuntimeError(f"Ascend C unsorted_segment_sum launch failed with status {status}")
     return output_values
+
+
+def launch_topk_1d(
+    input_values: torch.Tensor, k: int, largest: bool
+) -> tuple[torch.Tensor, torch.Tensor]:
+    """Launch the Ascend C sorted top-k kernel for one FP32-converted row."""
+    if input_values.ndim != 1 or k <= 0 or k > input_values.numel() or k > 128:
+        raise ValueError("Ascend C top_k 1D path requires 0 < k <= min(count, 128)")
+    values = input_values.float().contiguous()
+    output_float = torch.empty(k, dtype=torch.float32, device=input_values.device)
+    output_indices = torch.empty(k, dtype=torch.int64, device=input_values.device)
+    status = load_library().launch_topk_f32_1d(
+        stream_pointer(values), 1, values.data_ptr(), output_float.data_ptr(),
+        output_indices.data_ptr(), values.numel(), k, bool(largest),
+    )
+    if status != 0:
+        raise RuntimeError(f"Ascend C top_k launch failed with status {status}")
+    return output_float.to(input_values.dtype), output_indices

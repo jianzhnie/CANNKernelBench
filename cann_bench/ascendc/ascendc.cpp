@@ -313,6 +313,42 @@ void cann_bench_unsorted_segment_sum_i32(GM_ADDR data, GM_ADDR segment_ids,
     }
 }
 
+extern "C" [[bisheng::core_ratio(0, 1)]] __global__ __aicore__
+void cann_bench_topk_f32_1d(GM_ADDR input, GM_ADDR output_values,
+                             GM_ADDR output_indices, uint32_t count,
+                             uint32_t k, bool largest) {
+    if ASCEND_IS_AIC {
+        return;
+    }
+    auto input_values = reinterpret_cast<__gm__ float *>(input);
+    auto values = reinterpret_cast<__gm__ float *>(output_values);
+    auto indices = reinterpret_cast<__gm__ int64_t *>(output_indices);
+    for (uint32_t slot = 0; slot < k; ++slot) {
+        values[slot] = largest ? -3.402823e38f : 3.402823e38f;
+        indices[slot] = -1;
+    }
+    for (uint32_t input_index = 0; input_index < count; ++input_index) {
+        float candidate = input_values[input_index];
+        uint32_t position = k;
+        for (uint32_t slot = 0; slot < k; ++slot) {
+            bool better = largest ? candidate > values[slot] : candidate < values[slot];
+            if (better) {
+                position = slot;
+                break;
+            }
+        }
+        if (position == k) {
+            continue;
+        }
+        for (uint32_t slot = k - 1; slot > position; --slot) {
+            values[slot] = values[slot - 1];
+            indices[slot] = indices[slot - 1];
+        }
+        values[position] = candidate;
+        indices[position] = static_cast<int64_t>(input_index);
+    }
+}
+
 // Stable FP32 softmax for a packed two-dimensional [rows, width] tensor.
 // The row width is bounded by the vector buffer size by the Python launcher.
 extern "C" [[bisheng::core_ratio(0, 1)]] __global__ __aicore__
@@ -451,6 +487,14 @@ extern "C" int launch_unsorted_segment_sum_i32(void* stream, uint32_t grid,
                                                  uint32_t inner, uint32_t num_segments) {
     cann_bench_unsorted_segment_sum_i32<<<grid, nullptr, stream>>>(
         data, segment_ids, output, rows, inner, num_segments);
+    return aclrtPeekAtLastError(ACL_RT_THREAD_LEVEL);
+}
+
+extern "C" int launch_topk_f32_1d(void* stream, uint32_t grid, uint8_t* input,
+                                    uint8_t* output_values, uint8_t* output_indices,
+                                    uint32_t count, uint32_t k, bool largest) {
+    cann_bench_topk_f32_1d<<<grid, nullptr, stream>>>(
+        input, output_values, output_indices, count, k, largest);
     return aclrtPeekAtLastError(ACL_RT_THREAD_LEVEL);
 }
 

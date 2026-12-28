@@ -24,7 +24,7 @@ def test_backend_metadata_and_cpu_probe(module_name: str) -> None:
     assert module.BACKEND_NAME
     assert module.SUPPORTED_OPERATORS == ALL_OPERATORS
     expected_native_operators = (
-            ("arg_max", "exp", "gather", "gcd", "scatter", "softmax", "strided_slice", "swi_glu", "transpose", "unsorted_segment_sum")
+            ("arg_max", "exp", "gather", "gcd", "scatter", "softmax", "strided_slice", "swi_glu", "top_k", "transpose", "unsorted_segment_sum")
         if module_name.endswith("ascendc")
         else (
             (
