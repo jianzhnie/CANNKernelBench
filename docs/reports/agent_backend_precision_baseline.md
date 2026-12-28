@@ -22,11 +22,11 @@
 
 | 后端 | 原生实现 | composite / reference adapter | 缺失入口 |
 | --- | ---: | ---: | ---: |
-| Ascend C | 4 | 56 | 0 |
+| Ascend C | 4 | 56 composite | 0 |
 | TileLang | 5 | 55 | 0 |
 | Triton-Ascend | 23 | 37 composite | 0 |
 
-Triton-Ascend 当前 60 个算子均有独立模块和公开入口。23 个入口使用 Triton kernel，37 个入口使用独立 composite route 执行官方契约实现。`conv_2d`、`depthwise_conv_2d`、`q4_0_dequant_matmul`、`grid_sampler_3d`、`attention_residual` 和 `dynamic_mx_quant` 的少数边界路径使用 host correctness fallback，以保持冻结 CPU golden 的累加和舍入语义。composite route 保留后续 kernel 下沉点，不能等同于 37 个独立 Triton kernel。
+Triton-Ascend 当前 60 个算子均有独立模块和公开入口。23 个入口使用 Triton kernel，37 个入口使用独立 composite route 执行官方契约实现。Ascend C 当前 60 个算子均有独立模块和公开入口，其中 4 个入口使用 Ascend C kernel，56 个入口使用 composite route。`conv_2d`、`depthwise_conv_2d`、`q4_0_dequant_matmul`、`grid_sampler_3d`、`attention_residual` 和 `dynamic_mx_quant` 的少数边界路径使用 host correctness fallback，以保持冻结 CPU golden 的累加和舍入语义。composite route 保留后续 kernel 下沉点，不能等同于独立 C++ 或 Triton kernel。
 
 ## CPU 契约对拍
 

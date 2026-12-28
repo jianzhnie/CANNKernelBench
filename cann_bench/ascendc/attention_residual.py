@@ -1,0 +1,10 @@
+"""Ascend C composite route for ``attention_residual``."""
+from __future__ import annotations
+from typing import Any
+from ._composite import run_reference
+
+def attention_residual(*args: Any, **kwargs: Any) -> Any:
+    from ..torch.attention_residual import attention_residual as reference
+    return run_reference(reference, args, kwargs)
+
+__all__=["attention_residual"]

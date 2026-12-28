@@ -83,6 +83,14 @@ def test_triton_exposes_every_operator_entrypoint() -> None:
     assert all(hasattr(module, operator_name) for operator_name in ALL_OPERATORS)
 
 
+def test_ascendc_exposes_every_operator_entrypoint() -> None:
+    module = importlib.import_module("cann_bench.ascendc")
+    assert set(module.NATIVE_OPERATORS) | set(module.COMPOSITE_OPERATORS) == set(
+        ALL_OPERATORS
+    )
+    assert all(hasattr(module, operator_name) for operator_name in ALL_OPERATORS)
+
+
 @pytest.mark.parametrize("module_name", BACKEND_MODULES)
 def test_backend_rejects_cpu_execution(module_name: str) -> None:
     module = importlib.import_module(module_name)
