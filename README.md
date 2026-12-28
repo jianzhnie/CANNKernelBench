@@ -51,7 +51,11 @@ CannKernelBench/
 │   ├── benchmarks/              # 契约对拍、同步 benchmark、后端覆盖矩阵
 │   ├── packaging/               # 提交 ZIP 生成与校验
 │   └── rsi/                     # RSI 迭代、候选评估与本地评分
-├── docs/                        # 工作流、榜单规则、优化与证据笔记
+├── docs/                        # 四类文档：guides / platform / planning / reports
+│   ├── guides/                  # 全流程、提交、CLI / MCP、CANNBot 指南
+│   ├── platform/                # 提交校验与榜单聚合规则
+│   ├── planning/                # 执行目标与全等级 RSI 计划
+│   └── reports/                 # 后端覆盖与精度、基线与迭代记录
 ├── tests/                       # 契约 / 导出 / 后端适配 / 平台兼容测试
 ├── config/execution_goal.yaml   # 目标算子数、等级与评分阈值
 ├── build.sh                     # 构建唯一 wheel：dist/cann_bench*.whl
@@ -142,15 +146,14 @@ CPU smoke、离线 NPU 记录和旧版加速比仅作开发诊断，不能替代
 
 ## 文档导航
 
-| 文档 | 内容 |
+| 分类 | 文档 |
 | --- | --- |
-| [workflow guide](docs/cannbench_workflow_guide.md) | 从读规格到榜单对比的端到端全流程 |
-| [submission runbook](docs/cannbench_submission_runbook.md) | wheel 构建、提交字段、阶段轮询与失败诊断 |
-| [submission validation](docs/cannbench_submission_validation.md) | ZIP 资源、路径、布局、版本与安全扫描规则 |
-| [CLI guide](docs/cannbench_cli_guide.md) · [MCP guide](docs/cannbench_mcp_guide.md) | Bash / curl / REST 与面向 Agent 的接入方式 |
-| [leaderboard rules](docs/cannbench_leaderboard_rules.md) | 聚合码、Tag、版本迁移与方案管理权 |
-| [all-levels RSI plan](docs/all_levels_rsi_plan.md) | Level 1–5 覆盖状态、批次顺序与统一门禁 |
-| [backend coverage](docs/backend_coverage.md) | 后端覆盖矩阵与完成门禁说明 |
+| 使用指南 | [全流程](docs/guides/cannbench_workflow_guide.md) · [提交手册](docs/guides/cannbench_submission_guide.md) · [CLI](docs/guides/cannbench_cli_guide.md) · [MCP](docs/guides/cannbench_mcp_guide.md) · [CANNBot 调研](docs/guides/cannbot_survey_guide.md) |
+| 平台规则 | [提交校验](docs/platform/cannbench_submission_validation.md) · [榜单规则](docs/platform/cannbench_leaderboard_rules.md) |
+| 目标与计划 | [执行目标](docs/planning/execution_goal.md) · [全等级 RSI 计划](docs/planning/all_levels_rsi_plan.md) |
+| 状态与证据 | [后端覆盖与精度](docs/reports/coverage_and_precision.md) · [基线与迭代](docs/reports/baseline_and_iterations.md) |
+
+完整索引见 [docs/README.md](docs/README.md)。
 
 ## 许可
 

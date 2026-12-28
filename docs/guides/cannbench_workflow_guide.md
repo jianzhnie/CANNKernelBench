@@ -422,8 +422,9 @@ flowchart TD
 - 官网与平台页面：[首页](https://cannbench.com/) · [评测集](https://cannbench.com/benchmarks) · [提交页](https://cannbench.com/submit) · [排行榜](https://cannbench.com/leaderboard) · [账户 Token](https://cannbench.com/account) · [任务列表](https://cannbench.com/workspace/jobs)
 - 开源仓库：[cann-bench 仓库](https://gitcode.com/cann/cann-bench) · [官方示例脚手架](https://gitcode.com/cann/cann-bench/tree/master/examples) · [cann-bench 评测输入与接口规范](https://gitcode.com/cann/cann-bench/blob/master/docs/spec/submission_spec.md)
 - 本仓库配套文档：
-  - [文档导航](README.md)
-  - [提交校验与评测约束](cannbench_submission_validation.md)
+  - [文档导航](../README.md)
+  - [提交流程手册](cannbench_submission_guide.md)
+  - [提交校验与评测约束](../platform/cannbench_submission_validation.md)
   - [BenchSite MCP 接入指南](cannbench_mcp_guide.md)
   - [CLI 接入指南](cannbench_cli_guide.md)
-  - [榜单方案与聚合规则](cannbench_leaderboard_rules.md)
+  - [榜单方案与聚合规则](../platform/cannbench_leaderboard_rules.md)

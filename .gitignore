@@ -248,7 +248,7 @@ profiling/
 *.jsonl.gz
 *.ndjson.gz
 *.pt
-reports/
+/reports/
 
 # CANNBot installation state and external plugin payloads. These are restored
 # locally by the installer and must not become repository dependencies.

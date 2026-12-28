@@ -1,22 +1,48 @@
 # CANNBench 文档
 
-## 文档导航
+面向 [CANNBench](https://cannbench.com) 平台的本地开发工作区文档。全部文档按「使用指南 / 平台规则 / 目标与计划 / 状态与证据」四类组织。
 
-CANNBench 文档页面主要包含以下内容：
+## 目录结构
 
-| 文档     | 入口                                                                      | 主要内容                                       |
-| -------- | ------------------------------------------------------------------------- | ---------------------------------------------- |
-| 提交校验 | [submission-validation](https://cannbench.com/docs/submission-validation) | ZIP 资源、路径、布局、版本、算子选择和安全扫描 |
-| MCP 接入 | [mcp](https://cannbench.com/docs/mcp)                                     | 面向 AI Agent 的评测提交、状态查询和结果获取   |
-| CLI 接入 | [cli](https://cannbench.com/docs/cli)                                     | 使用 Bash、`curl` 和 REST API 提交及轮询       |
-| 榜单规则 | [leaderboard](https://cannbench.com/docs/leaderboard)                     | 聚合码、Tag、版本迁移、Top1 和方案管理权       |
-| 提交流程手册 | [cannbench_submission_runbook](cannbench_submission_runbook.md) | wheel 命名、构建验证、提交字段、失败诊断和资源清理 |
+```text
+docs/
+├── README.md   # 本页：文档导航
+├── guides/     # 使用指南：全流程、提交、CLI / MCP 接入、CANNBot
+├── platform/   # 平台规则：提交校验约束、榜单聚合规则
+├── planning/   # 目标与计划：执行目标、全等级 RSI 计划
+└── reports/    # 状态与证据：覆盖与精度、基线与迭代记录
+```
 
-## 本地实战指南
+## 使用指南 · guides/
 
-- [CANNBench 昇腾算子生成、提交、评测与排行榜对比全流程](cannbench_workflow_guide.md)：结合本地 `official-tasks` 规格与官网最新信息，从读规格、写算子、打包提交一直讲到评分和榜单对比。
-- [CANNBench 提交流程手册](cannbench_submission_runbook.md)：针对实际 Runner 的 wheel 构建、提交参数、阶段轮询和 `compile_rc_1` 排查。
-- [全等级 CANNBench 算子和 RSI 迭代计划](all_levels_rsi_plan.md)：记录 Level 1 到 Level 5 的覆盖状态、批次顺序、RSI 循环和统一门禁。
+| 文档 | 内容 |
+| --- | --- |
+| [全流程指南](guides/cannbench_workflow_guide.md) | 从读规格、写算子、打包提交到评分与榜单对比的端到端流程 |
+| [提交流程手册](guides/cannbench_submission_guide.md) | wheel 构建、提交字段、阶段轮询与 `compile_rc_1` 失败诊断 |
+| [CLI 接入指南](guides/cannbench_cli_guide.md) | 用 Bash 与 `curl` 调 REST API 完成提交与轮询 |
+| [MCP 接入指南](guides/cannbench_mcp_guide.md) | 面向 AI Agent 的 `submit_kernel` 等工具接入方式 |
+| [CANNBot 调研指南](guides/cannbot_survey_guide.md) | CANNBot 生态、知识库与 RSI 能力全景 |
+
+## 平台规则 · platform/
+
+| 文档 | 内容 |
+| --- | --- |
+| [提交校验与评测约束](platform/cannbench_submission_validation.md) | ZIP 资源、路径、布局、版本、算子选择与安全扫描规则 |
+| [榜单方案与聚合规则](platform/cannbench_leaderboard_rules.md) | 聚合码、Tag、版本迁移、Top1 与方案管理权 |
+
+## 目标与计划 · planning/
+
+| 文档 | 内容 |
+| --- | --- |
+| [执行目标](planning/execution_goal.md) | 目标算子数、等级范围与评分阈值口径 |
+| [全等级 RSI 计划](planning/all_levels_rsi_plan.md) | Level 1–5 覆盖状态、批次顺序与统一门禁 |
+
+## 状态与证据 · reports/
+
+| 文档 | 内容 |
+| --- | --- |
+| [后端覆盖与 NPU 精度](reports/coverage_and_precision.md) | 三后端覆盖矩阵与 Ascend NPU 精度对拍结果 |
+| [基线与优化迭代](reports/baseline_and_iterations.md) | L1/L2 基线、Level 1 迭代记录与平台提交状态 |
 
 ## 本地目录约定
 
@@ -26,11 +52,15 @@ CANNBench 文档页面主要包含以下内容：
 
 CPU 全量契约对拍可运行 `python3 -m tools.benchmarks.validate_all_cpu --max-elements 5000000`。超过元素上限的 case 会明确标记为跳过，不会被算作通过。
 
-### Backend source layout
+## 后端源码布局
 
-Each backend is a package directly under `cann_bench/`. Its public operators live in one file per operator, with optional shared compiler/runtime support in `_runtime.py` or `runtime.py`.
+每个后端是 `cann_bench/` 下的一个包，公开算子按「一个算子一个文件」组织，可选的共享编译/运行时支持放在 `_runtime.py` 或 `runtime.py`。
 
 - `cann_bench/ascendc/<operator>.py`
 - `cann_bench/tilelang/<operator>.py`
 - `cann_bench/triton/<operator>.py`
 - `cann_bench/torch_npu/<operator>.py`
+
+## 平台官网文档
+
+平台侧的在线文档入口：[提交校验](https://cannbench.com/docs/submission-validation) · [MCP](https://cannbench.com/docs/mcp) · [CLI](https://cannbench.com/docs/cli) · [榜单规则](https://cannbench.com/docs/leaderboard)。
