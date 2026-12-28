@@ -173,6 +173,7 @@ rms_norm = cann_bench.get_operator("rms_norm")
 | --- | --- |
 | 开发指南 | [项目结构](docs/guides/project_structure.md) · [全流程](docs/guides/cannbench_workflow_guide.md) · [提交手册](docs/guides/cannbench_submission_guide.md) |
 | 工具接入 | [CLI](docs/guides/cannbench_cli_guide.md) · [MCP](docs/guides/cannbench_mcp_guide.md) |
+| Agent Skills | [910C Agent Skills 与 RSI 指南](docs/guides/cannkernelbench_910c_agent_skills_and_rsi_guide.md) |
 | 平台规则 | [提交校验](docs/platform/cannbench_submission_validation.md) · [榜单规则](docs/platform/cannbench_leaderboard_rules.md) |
 | 目标与证据 | [执行目标](docs/planning/execution_goal.md) · [后端覆盖与精度](docs/reports/coverage_and_precision.md) |
 

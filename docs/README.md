@@ -23,6 +23,7 @@ docs/
 | [CLI 接入指南](guides/cannbench_cli_guide.md) | 用 Bash 与 `curl` 调 REST API 完成提交与轮询 |
 | [MCP 接入指南](guides/cannbench_mcp_guide.md) | 面向 AI Agent 的 `submit_kernel` 等工具接入方式 |
 | [CANNBot 调研指南](guides/cannbot_survey_guide.md) | CANNBot 生态、知识库与 RSI 能力全景 |
+| [910C Agent Skills 与 RSI 指南](guides/cannkernelbench_910c_agent_skills_and_rsi_guide.md) | ForgeKernel、KDA、CANNBot 在 Ascend 910C 上的复用方案和 RSI 自动化流程 |
 
 ## 平台规则 · platform/
 
