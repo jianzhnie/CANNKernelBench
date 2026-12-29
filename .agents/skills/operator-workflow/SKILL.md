@@ -15,7 +15,7 @@ remain authoritative.
 
 - Hardware profile: `config/hardware_910c.yaml`
 - Workflow and local Skill registry: `config/agent_workflow.yaml`
-- Task contracts: `official-tasks/<level>/<operator>/`
+- Task contracts: `tasks/<level>/<operator>/`
 - Candidate evidence: `.artifacts/rsi/<operator>/<campaign>/`
 - Local Skill notices: `.agents/skills/THIRD_PARTY_NOTICES.md`
 
@@ -25,7 +25,7 @@ Validate the registry before starting a cycle:
 python3 -m tools.workflow_config --check
 ```
 
-Do not edit `official-tasks` contracts or Golden files during an optimization
+Do not edit `tasks` contracts or Golden files during an optimization
 cycle. Store generated reports and logs below `.artifacts/rsi`, which is ignored
 by Git.
 

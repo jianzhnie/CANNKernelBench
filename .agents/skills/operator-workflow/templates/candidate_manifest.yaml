@@ -8,7 +8,7 @@ backend: ascendc
 parent_reference: <reference_candidate_or_baseline>
 commit: <git_commit>
 changed_paths:
-  - cann_bench/ascendc/<operator>.py
+  - kernel/ascendc/<operator>.py
 gates:
   compile_pass: false
   runtime_pass: false

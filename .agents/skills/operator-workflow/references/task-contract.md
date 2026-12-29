@@ -1,6 +1,6 @@
 # Task contract
 
-`official-tasks/<level>/<operator>/` is the immutable input for a campaign.
+`tasks/<level>/<operator>/` is the immutable input for a campaign.
 Read these files before designing or editing an implementation.
 
 | File | Contract responsibility |

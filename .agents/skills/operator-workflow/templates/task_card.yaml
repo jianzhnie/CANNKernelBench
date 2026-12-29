@@ -4,7 +4,7 @@ level: <level>
 target_hardware: 910c
 soc: Ascend910C
 contract:
-  root: official-tasks/<level>/<operator>
+  root: tasks/<level>/<operator>
   files:
     - desc.md
     - proto.yaml
@@ -17,7 +17,7 @@ route:
   selected_backend: ascendc
   reason: <why>
 reference:
-  module: cann_bench/torch/<module>.py
+  module: kernel/torch/<module>.py
   entry: <operator>
 validation:
   cpu_command: python3 .agents/skills/operator-workflow/scripts/run_contract_gate.py

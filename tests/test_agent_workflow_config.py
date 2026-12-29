@@ -69,7 +69,7 @@ level: level1
 target_hardware: 910c
 soc: Ascend910C
 contract:
-  root: official-tasks/level1/exp
+  root: tasks/level1/exp
   files: [desc.md, proto.yaml, cases.yaml, golden.py]
   content_sha256: <sha256>
 route:
@@ -77,7 +77,7 @@ route:
   fallback_backend: ascendc
   selected_backend: triton
 reference:
-  module: cann_bench/torch/elementwise.py
+  module: kernel/torch/elementwise.py
   entry: exp
 validation:
   cpu_command: python3 .agents/skills/operator-workflow/scripts/run_contract_gate.py

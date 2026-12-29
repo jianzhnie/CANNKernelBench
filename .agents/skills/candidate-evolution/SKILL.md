@@ -16,7 +16,7 @@ when the local gates and evidence policy pass.
 
 A failed candidate moves to `rejected` or `rolled_back` while retaining its
 artifacts. One candidate uses one isolated worktree and branch. Frozen inputs
-include `official-tasks`, `config/hardware_910c.yaml`, and the workflow config.
+include `tasks`, `config/hardware_910c.yaml`, and the workflow config.
 
 ## Candidate evidence
 

@@ -7,7 +7,7 @@ license: CANN-OSL-2.0-derived
 # CANNKernelBench precision gates
 
 This skill adapts CANNBot's ST design, white-box design, precision debugging, and
-precision standard skills to the `official-tasks` oracle and local benchmark
+precision standard skills to the `tasks` oracle and local benchmark
 scripts.
 
 ## Step 0 before code changes

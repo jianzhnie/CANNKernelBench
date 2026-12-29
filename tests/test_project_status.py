@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from cann_bench._operator_catalog import ALL_OPERATORS, LEVELS, OPERATORS_BY_LEVEL
+from kernel._operator_catalog import ALL_OPERATORS, LEVELS, OPERATORS_BY_LEVEL
 from tools.project_status import collect_status
 
 

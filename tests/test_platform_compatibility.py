@@ -6,7 +6,7 @@ from pathlib import Path
 
 from tools.rsi.score_cannbench_local import hap_score
 
-PACKAGE_ROOT = Path(__file__).parents[1] / "cann_bench"
+PACKAGE_ROOT = Path(__file__).parents[1] / "kernel"
 
 
 def test_package_does_not_use_forbidden_rms_norm_helper() -> None:

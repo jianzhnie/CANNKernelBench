@@ -7,12 +7,12 @@ license: Apache-2.0-derived
 # CANNKernelBench task contract
 
 This skill localizes the contract discipline from KDA's `kernel-task-contract` to
-CANNKernelBench. The repository's `official-tasks` files are the authority.
+CANNKernelBench. The repository's `tasks` files are the authority.
 Do not change a task contract during an optimization cycle.
 
 ## Required inputs
 
-Read all four files under `official-tasks/<level>/<operator>/`:
+Read all four files under `tasks/<level>/<operator>/`:
 
 - `desc.md` for the public behavior and constraints
 - `proto.yaml` for the callable signature
