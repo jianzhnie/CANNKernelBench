@@ -13,7 +13,6 @@
 
 import torch
 import torch.nn.functional as F
-from typing import Optional
 
 try:
     from ..triton import aggregate_hidden as triton_aggregate_hidden

@@ -24,7 +24,7 @@ def test_backend_metadata_and_cpu_probe(module_name: str) -> None:
     assert module.BACKEND_NAME
     assert module.SUPPORTED_OPERATORS == ALL_OPERATORS
     expected_native_operators = (
-            ("apply_rotary_pos_emb", "arg_max", "cummin", "dynamic_quant", "exp", "gather", "gcd", "kv_cache_append", "scatter", "softmax", "strided_slice", "swi_glu", "top_k", "transpose", "unsorted_segment_sum")
+            ("aggregate_hidden", "aggregate_hidden_grad", "apply_rotary_pos_emb", "arg_max", "categorical_embedding_bag", "conv_2d", "cummin", "depthwise_conv_2d", "dilation_2d", "dynamic_quant", "exp", "gather", "gcd", "grid_sampler_3d", "kv_cache_append", "moe_re_routing", "nms", "rms_norm", "scatter", "scatter_block_update", "softmax", "strided_slice", "swi_glu", "top_k", "transpose", "unique", "unsorted_segment_sum")
         if module_name.endswith("ascendc")
         else (
             (
@@ -67,6 +67,13 @@ def test_torch_npu_native_operator_metadata() -> None:
     module = importlib.import_module(
         "cann_bench.torch_npu"
     )
+    assert module.SUPPORTED_OPERATORS == (
+        "cross_entropy_loss",
+        "dynamic_quant",
+        "exp",
+        "rms_norm",
+        "swi_glu",
+    )
     assert module.NATIVE_OPERATORS == (
         "cross_entropy_loss",
         "dynamic_quant",
@@ -76,6 +83,7 @@ def test_torch_npu_native_operator_metadata() -> None:
 
 def test_triton_exposes_every_operator_entrypoint() -> None:
     module = importlib.import_module("cann_bench.triton")
+    assert set(ALL_OPERATORS).issubset(module.__all__)
     assert set(module.NATIVE_OPERATORS) | set(module.COMPOSITE_OPERATORS) == set(
         ALL_OPERATORS
     )
@@ -85,6 +93,7 @@ def test_triton_exposes_every_operator_entrypoint() -> None:
 
 def test_ascendc_exposes_every_operator_entrypoint() -> None:
     module = importlib.import_module("cann_bench.ascendc")
+    assert set(ALL_OPERATORS).issubset(module.__all__)
     assert set(module.NATIVE_OPERATORS) | set(module.COMPOSITE_OPERATORS) == set(
         ALL_OPERATORS
     )

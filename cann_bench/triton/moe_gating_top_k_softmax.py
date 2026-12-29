@@ -1,18 +1,8 @@
 """Triton-Ascend implementation for ``moe_gating_top_k_softmax``."""
 
 from ._runtime import (
-    MAX_CORE_DIM,
-    MAX_GATHER_OUTER_RANK,
-    TRITON_BLOCK_SIZE,
-    canonical_input,
-    is_available,
-    triton,
-    tl,
     torch,
-    math,
-    launch_configuration,
 )
-
 from .softmax import softmax
 from .top_k import top_k
 
@@ -22,9 +12,7 @@ def moe_gating_top_k_softmax(
 ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
     """Fuse standalone Triton softmax and top-k for MoE gate logits."""
     if input.device.type != "npu":
-        raise RuntimeError(
-            "Triton-Ascend moe_gating_top_k_softmax require an Ascend NPU"
-        )
+        raise RuntimeError("Triton-Ascend moe_gating_top_k_softmax require an Ascend NPU")
     if input.ndim < 2 or input.dtype not in (
         torch.float16,
         torch.bfloat16,

@@ -1,7 +1,8 @@
 """tilelang implementation for ``swi_glu``."""
 
 import torch
-from ._runtime import *
+
+from ._runtime import canonical_input
 
 
 def swi_glu(input: torch.Tensor, dim: int = -1) -> torch.Tensor:

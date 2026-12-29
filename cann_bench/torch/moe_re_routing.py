@@ -11,9 +11,10 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------------------------------------
 
-import torch
-import numpy as np
 from typing import Optional
+
+import numpy as np
+import torch
 
 """
 MoeReRouting 算子 Torch/Numpy Golden 参考实现
@@ -22,12 +23,13 @@ MoE 网络中，将 token 按照专家顺序重新排列
 公式：SrcOffset/DstOffset 双重求和计算位置映射
 """
 
+
 def moe_re_routing(
     tokens: torch.Tensor,
     expert_token_num_per_rank: torch.Tensor,
     per_token_scales: Optional[torch.Tensor] = None,
     expert_token_num_type: int = 1,
-    idx_type: int = 0
+    idx_type: int = 0,
 ):
     """
     MoeReRouting 算子 Torch/Numpy Golden 参考实现
@@ -50,14 +52,12 @@ def moe_re_routing(
     # 获取参数
     if is_torch:
         N, E = expert_token_num_per_rank.shape
-        A, H = tokens.shape
-        dtype = tokens.dtype
+        A = tokens.shape[0]
         device = tokens.device
         int_dtype = expert_token_num_per_rank.dtype
     else:
         N, E = expert_token_num_per_rank.shape
-        A, H = tokens.shape
-        dtype = tokens.dtype
+        A = tokens.shape[0]
         int_dtype = expert_token_num_per_rank.dtype
 
     # 确保总和匹配
@@ -65,7 +65,9 @@ def moe_re_routing(
         total_tokens = expert_token_num_per_rank.sum().item()
     else:
         total_tokens = expert_token_num_per_rank.sum()
-    assert total_tokens == A, f"Sum of expert_token_num_per_rank ({total_tokens}) must equal A ({A})"
+    assert total_tokens == A, (
+        f"Sum of expert_token_num_per_rank ({total_tokens}) must equal A ({A})"
+    )
 
     # Vectorised offset + gather-index construction. The old form built src/dst
     # offsets and src->dst maps with N*E + A nested Python loops, each step doing a
@@ -75,15 +77,15 @@ def moe_re_routing(
     #   src order = (rank, expert) row-major; dst order = (expert, rank).
     if is_torch:
         c = expert_token_num_per_rank.to(torch.int64).cpu()
-        cnt_src = c.reshape(-1)        # block sizes in src (rank, expert) order
-        cnt_dst = c.t().reshape(-1)    # block sizes in dst (expert, rank) order
+        cnt_src = c.reshape(-1)  # block sizes in src (rank, expert) order
+        cnt_dst = c.t().reshape(-1)  # block sizes in dst (expert, rank) order
         _excl = lambda t: torch.cat([t.new_zeros(1), t.cumsum(0)[:-1]])
         src_start = _excl(cnt_src)
         dst_start = _excl(cnt_dst).reshape(E, N).t().reshape(-1)  # back to (rank, expert)
         block = torch.repeat_interleave(torch.arange(N * E), cnt_src)  # block id per src pos
         dst_pos = dst_start[block] + (torch.arange(A) - src_start[block])  # src -> dst
         permute_token_idx = torch.empty(A, dtype=torch.int32)
-        permute_token_idx[dst_pos] = torch.arange(A, dtype=torch.int32)   # invert -> gather idx
+        permute_token_idx[dst_pos] = torch.arange(A, dtype=torch.int32)  # invert -> gather idx
         permute_token_idx = permute_token_idx.to(device)
     else:
         c = expert_token_num_per_rank.astype(np.int64)
@@ -142,7 +144,7 @@ def get_input(
     per_token_scales: Optional[torch.Tensor] = None,
     expert_token_num_type: int = 1,
     idx_type: int = 0,
-    **kwargs
+    **kwargs,
 ):
     """
     输入数据预处理函数

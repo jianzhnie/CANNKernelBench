@@ -24,17 +24,16 @@ FusedCausalConv1d算子Torch Golden参考实现
 """
 
 import random
-import math
 from typing import Optional
 
 import numpy as np
 import torch
 import torch.nn.functional as F
 
-
 # ============================================================
 # cann-bench Golden 入口
 # ============================================================
+
 
 def fused_causal_conv1d(
     x: torch.Tensor,
@@ -110,6 +109,7 @@ def fused_causal_conv1d(
 # 前置处理辅助：设置随机种子
 # ============================================================
 
+
 def set_seed(seed: int):
     """
     设置全局随机种子，保证跨机器确定性。
@@ -127,6 +127,7 @@ def set_seed(seed: int):
 # ============================================================
 # 前置处理辅助：生成 query_start_loc
 # ============================================================
+
 
 def generate_query_start_loc(
     batch_size: int,
@@ -171,9 +172,7 @@ def generate_query_start_loc(
     idx = int(torch.randint(0, head_slots, (1,)).item())
     lengths[idx] = max_query_len
     remaining = total_tokens - max_query_len
-    contain_zero_seqlen_batch_num = batch_size - (
-        1 + min(remaining, nonzero_slots - 1)
-    )
+    contain_zero_seqlen_batch_num = batch_size - (1 + min(remaining, nonzero_slots - 1))
     # The recomputed zero count may exceed the caller estimate; if the
     # chosen idx now falls inside the (larger) tail-zero region, swap it
     # with the first non-tail slot so zero batches stay at the tail.
@@ -196,8 +195,7 @@ def generate_query_start_loc(
     # Step 3: 随机补剩余 token
     while remaining > 0:
         candidates = torch.where(
-            (lengths[:nonzero_slots] < max_query_len)
-            & (torch.arange(nonzero_slots) != idx)
+            (lengths[:nonzero_slots] < max_query_len) & (torch.arange(nonzero_slots) != idx)
         )[0]
         i = candidates[torch.randint(0, len(candidates), (1,))].item()
         max_add = min(max_query_len - lengths[i].item(), remaining)
@@ -220,6 +218,7 @@ def generate_query_start_loc(
 # ============================================================
 # 前置处理主函数（对应原 executor L477-488 + L542-726）
 # ============================================================
+
 
 def prepare_inputs(
     x: torch.Tensor,
@@ -326,8 +325,7 @@ def prepare_inputs(
                 seq_lens = torch.tensor([max_query_len_act], dtype=torch.int32)
             else:
                 seq_lens = torch.randint(
-                    low=1, high=max_query_len_act + 1,
-                    size=(batch_size,), dtype=torch.int32
+                    low=1, high=max_query_len_act + 1, size=(batch_size,), dtype=torch.int32
                 )
             num_zero_tail = torch.randint(0, min(3, batch_size), ()).item()
             if num_zero_tail > 0:
@@ -336,14 +334,10 @@ def prepare_inputs(
             query_start_loc[1:] = torch.cumsum(seq_lens, dim=0)
             cu_seq_len = query_start_loc[-1].item()
             # 重新生成 x（形状随 seqLen 变化）
-            x = torch.empty(
-                (cu_seq_len, x.shape[1]), dtype=x.dtype
-            ).uniform_(-5.0, 5.0)
+            x = torch.empty((cu_seq_len, x.shape[1]), dtype=x.dtype).uniform_(-5.0, 5.0)
     else:
         # 3D 输入：每个 batch seqLen 固定
-        seq_lens = torch.full(
-            (batch_size,), fill_value=x.shape[1], dtype=torch.int32
-        )
+        seq_lens = torch.full((batch_size,), fill_value=x.shape[1], dtype=torch.int32)
 
     enAPC = cache_indices is not None and cache_indices.ndim == 2
 
@@ -371,9 +365,7 @@ def prepare_inputs(
             if seq_lens[i] == 0:
                 num_accepted_tokens[i] = torch.tensor([1], dtype=torch.int32)
             else:
-                num_accepted_tokens[i] = torch.randint(
-                    1, min(seq_lens[i].item(), m + 1) + 1, (1,)
-                )
+                num_accepted_tokens[i] = torch.randint(1, min(seq_lens[i].item(), m + 1) + 1, (1,))
 
     # ── L629-636: 约束化 num_computed_tokens ─────────────────────────────
     if num_computed_tokens is not None:
@@ -388,27 +380,21 @@ def prepare_inputs(
     if enAPC:
         seqlens_safe = torch.clamp(seq_lens, min=1)
         block_idx_first_scheduled_token = num_computed_tokens // block_size
-        block_idx_last_scheduled_token = (
-            num_computed_tokens + seqlens_safe - 1
-        ) // block_size
+        block_idx_last_scheduled_token = (num_computed_tokens + seqlens_safe - 1) // block_size
         initial_state_index = []
         for batch_idx in range(batch_size):
             block_idx_first = block_idx_first_scheduled_token[batch_idx].item() + 1
             idx = torch.randint(low=0, high=max(block_idx_first, 1), size=(1,)).item()
             initial_state_index.append(idx)
         initial_state_idx_t = torch.tensor(initial_state_index, dtype=torch.int32)
-        initial_state_idx = torch.minimum(
-            initial_state_idx_t, block_idx_last_scheduled_token
-        )
+        initial_state_idx = torch.minimum(initial_state_idx_t, block_idx_last_scheduled_token)
 
     # ── L660-674: pad_slot_id 无效 batch 注入 ────────────────────────────
     use_pad_slot_id = True
     if batch_size > 4 and use_pad_slot_id and cache_indices is not None:
         invalid_batch_choice = random.choice([0, 1, 2])
         batch_invalid_num = random.randint(0, batch_size // 4)
-        batch_invalid_num_tail = random.randint(
-            3 * batch_size // 4, batch_size - 1
-        )
+        batch_invalid_num_tail = random.randint(3 * batch_size // 4, batch_size - 1)
         if invalid_batch_choice == 0:
             cache_indices[:batch_invalid_num] = pad_slot_id
         elif invalid_batch_choice == 1:
@@ -422,26 +408,27 @@ def prepare_inputs(
         return t.to(device) if t is not None else None
 
     return {
-        "x":                               to_dev(x),
-        "weight":                          to_dev(weight),
-        "conv_states":                     to_dev(conv_states),
-        "query_start_loc":                 to_dev(query_start_loc),
-        "cache_indices":                   to_dev(cache_indices),
-        "num_accepted_tokens":             to_dev(num_accepted_tokens),
-        "num_computed_tokens":             to_dev(num_computed_tokens),
+        "x": to_dev(x),
+        "weight": to_dev(weight),
+        "conv_states": to_dev(conv_states),
+        "query_start_loc": to_dev(query_start_loc),
+        "cache_indices": to_dev(cache_indices),
+        "num_accepted_tokens": to_dev(num_accepted_tokens),
+        "num_computed_tokens": to_dev(num_computed_tokens),
         "block_idx_first_scheduled_token": to_dev(block_idx_first_scheduled_token),
-        "block_idx_last_scheduled_token":  to_dev(block_idx_last_scheduled_token),
-        "initial_state_idx":               to_dev(initial_state_idx),
-        "pad_slot_id":                     pad_slot_id,
-        "batch_size":                      batch_size,
-        "xdim":                            xdim,
-        "m":                               m,
+        "block_idx_last_scheduled_token": to_dev(block_idx_last_scheduled_token),
+        "initial_state_idx": to_dev(initial_state_idx),
+        "pad_slot_id": pad_slot_id,
+        "batch_size": batch_size,
+        "xdim": xdim,
+        "m": m,
     }
 
 
 # ============================================================
 # cann-bench 输入预处理（get_input）
 # ============================================================
+
 
 def get_input(
     x: torch.Tensor,
@@ -507,6 +494,7 @@ def get_input(
 # Golden 实现：因果卷积
 # ============================================================
 
+
 def causal_conv1d_golden(
     x: torch.Tensor,
     weight: torch.Tensor,
@@ -557,7 +545,9 @@ def causal_conv1d_golden(
         bsz, seq_len, dim = x.shape
         x = x.view(-1, dim)
         if query_start_loc is None:
-            query_start_loc = torch.arange(start=0, end=(bsz+1) * seq_len, step=seq_len, dtype=torch.int32, device=x.device)
+            query_start_loc = torch.arange(
+                start=0, end=(bsz + 1) * seq_len, step=seq_len, dtype=torch.int32, device=x.device
+            )
     else:
         flattened = False
 
@@ -571,9 +561,9 @@ def causal_conv1d_golden(
 
     for batch_idx in range(batch_size):
         start_idx = query_start_loc[batch_idx].item()
-        end_idx   = query_start_loc[batch_idx + 1].item()
-        seq_len   = end_idx - start_idx
-        seq_x     = x[start_idx:end_idx]
+        end_idx = query_start_loc[batch_idx + 1].item()
+        seq_len = end_idx - start_idx
+        seq_x = x[start_idx:end_idx]
 
         if seq_len == 0:
             continue
@@ -587,18 +577,18 @@ def causal_conv1d_golden(
             if seq_end_offset == 0:
                 last_full_block_token_index -= B_size
             idx_first = block_idx_first_scheduled_token[batch_idx].item()
-            idx_last  = block_idx_last_scheduled_token[batch_idx].item()
+            idx_last = block_idx_last_scheduled_token[batch_idx].item()
             n_block_to_fill = idx_last - idx_first
 
             assert cache_indices is not None and cache_indices.ndim == 2
-            read_cache_line  = cache_indices[batch_idx, initial_state_idx[batch_idx]].item()
+            read_cache_line = cache_indices[batch_idx, initial_state_idx[batch_idx]].item()
             write_cache_line = cache_indices[batch_idx, idx_last].item()
         else:
             if cache_indices is not None:
-                read_cache_line  = cache_indices[batch_idx].item()
+                read_cache_line = cache_indices[batch_idx].item()
                 write_cache_line = cache_indices[batch_idx].item()
             else:
-                read_cache_line  = batch_idx
+                read_cache_line = batch_idx
                 write_cache_line = batch_idx
 
         if read_cache_line == pad_slot_id:
@@ -615,7 +605,7 @@ def causal_conv1d_golden(
                 offset = accepted_tokens - 1
             else:
                 offset = conv_states.size(1) - (width - 1)
-            cached_state = conv_states[read_cache_line][:offset + width - 1]
+            cached_state = conv_states[read_cache_line][: offset + width - 1]
 
         padded_input = torch.cat([cached_state, seq_x], dim=0)
 
@@ -628,19 +618,23 @@ def causal_conv1d_golden(
         # Step 2b: 写入 prefix cache（APC 模式）
         if apc_enabled:
             for chunk in range(n_block_to_fill):
-                boundary_idx = (
-                    last_full_block_token_index - (n_block_to_fill - chunk - 1) * B_size
-                )
-                assert boundary_idx > 0, \
+                boundary_idx = last_full_block_token_index - (n_block_to_fill - chunk - 1) * B_size
+                assert boundary_idx > 0, (
                     "Sequence length, block_idx_first/last_scheduled_token mismatched. "
-                write_cache_line = cache_indices[batch_idx, idx_first+chunk]
-                conv_states[write_cache_line][-(width-1):] = padded_input[boundary_idx: boundary_idx + width-1]
+                )
+                write_cache_line = cache_indices[batch_idx, idx_first + chunk]
+                conv_states[write_cache_line][-(width - 1) :] = padded_input[
+                    boundary_idx : boundary_idx + width - 1
+                ]
 
         # Step 3: 因果卷积
         result = F.conv1d(
-            padded_input.transpose(0, 1).unsqueeze(0),   # (1, dim, width-1+seq_len)
-            weight.transpose(0, 1).unsqueeze(1),          # (dim, 1, width)
-            bias=None, stride=1, padding=0, groups=dim,
+            padded_input.transpose(0, 1).unsqueeze(0),  # (1, dim, width-1+seq_len)
+            weight.transpose(0, 1).unsqueeze(1),  # (dim, 1, width)
+            bias=None,
+            stride=1,
+            padding=0,
+            groups=dim,
         )
         result = result.squeeze(0).transpose(0, 1)
         # Pangu v2：将初始填充段置零

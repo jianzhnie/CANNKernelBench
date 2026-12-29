@@ -1,12 +1,11 @@
 """tilelang implementation for ``rms_norm``."""
 
 import torch
-from ._runtime import *
+
+from ._runtime import is_available
 
 
-def rms_norm(
-    input: torch.Tensor, weight: torch.Tensor, epsilon: float = 1e-6
-) -> torch.Tensor:
+def rms_norm(input: torch.Tensor, weight: torch.Tensor, epsilon: float = 1e-6) -> torch.Tensor:
     """Run a standalone TileLang RMSNorm program on an Ascend NPU."""
     if input.device.type != "npu":
         raise RuntimeError("TileLang RMSNorm require an Ascend NPU")

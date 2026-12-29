@@ -7,6 +7,7 @@ import os
 
 import torch
 
+from .._backend_utils import canonical_input
 from .._operator_catalog import ALL_OPERATORS
 
 try:
@@ -54,9 +55,7 @@ REFERENCE_ADAPTER_OPERATORS = COMPOSITE_OPERATORS
 MAX_CORE_DIM = 65535
 MAX_GATHER_OUTER_RANK = 7
 TRITON_BLOCK_SIZE = int(os.environ.get("CANNBENCH_TRITON_BLOCK_SIZE", "2048"))
-TRITON_SWIGLU_BLOCK_SIZE = int(
-    os.environ.get("CANNBENCH_TRITON_SWIGLU_BLOCK_SIZE", "1024")
-)
+TRITON_SWIGLU_BLOCK_SIZE = int(os.environ.get("CANNBENCH_TRITON_SWIGLU_BLOCK_SIZE", "1024"))
 
 
 def launch_configuration(
@@ -88,13 +87,9 @@ if triton is not None:
     ):
         first_block = tl.program_id(0) * BLOCKS_PER_PROGRAM
         for block_offset in tl.static_range(0, BLOCKS_PER_PROGRAM):
-            offsets = (first_block + block_offset) * BLOCK_SIZE + tl.arange(
-                0, BLOCK_SIZE
-            )
+            offsets = (first_block + block_offset) * BLOCK_SIZE + tl.arange(0, BLOCK_SIZE)
             mask = offsets < element_count
-            values = tl.load(input_pointer + offsets, mask=mask, other=0.0).to(
-                tl.float32
-            )
+            values = tl.load(input_pointer + offsets, mask=mask, other=0.0).to(tl.float32)
             if MODE == 0:
                 exponent = values
             elif MODE == 1:
@@ -116,16 +111,10 @@ if triton is not None:
     ):
         first_block = tl.program_id(0) * BLOCKS_PER_PROGRAM
         for block_offset in tl.static_range(0, BLOCKS_PER_PROGRAM):
-            offsets = (first_block + block_offset) * BLOCK_SIZE + tl.arange(
-                0, BLOCK_SIZE
-            )
+            offsets = (first_block + block_offset) * BLOCK_SIZE + tl.arange(0, BLOCK_SIZE)
             mask = offsets < element_count
-            first_values = tl.load(first_pointer + offsets, mask=mask, other=0.0).to(
-                tl.float32
-            )
-            second_values = tl.load(second_pointer + offsets, mask=mask, other=0.0).to(
-                tl.float32
-            )
+            first_values = tl.load(first_pointer + offsets, mask=mask, other=0.0).to(tl.float32)
+            second_values = tl.load(second_pointer + offsets, mask=mask, other=0.0).to(tl.float32)
             sigmoid = tl.sigmoid(first_values)
             tl.store(
                 output_pointer + offsets,
@@ -247,34 +236,24 @@ if triton is not None:
             column // 2,
             tl.where(column < HALF_WIDTH, column, column - HALF_WIDTH),
         )
-        cosine = tl.load(
-            cosine_pointer + sequence * HALF_WIDTH + pair, mask=mask, other=1.0
-        ).to(tl.float32)
-        sine = tl.load(
-            sine_pointer + sequence * HALF_WIDTH + pair, mask=mask, other=0.0
-        ).to(tl.float32)
+        cosine = tl.load(cosine_pointer + sequence * HALF_WIDTH + pair, mask=mask, other=1.0).to(
+            tl.float32
+        )
+        sine = tl.load(sine_pointer + sequence * HALF_WIDTH + pair, mask=mask, other=0.0).to(
+            tl.float32
+        )
         query = tl.load(query_pointer + offsets, mask=mask, other=0.0).to(tl.float32)
         key = tl.load(key_pointer + offsets, mask=mask, other=0.0).to(tl.float32)
         if INTERLEAVED:
             mate_offsets = tl.where((column & 1) == 0, offsets + 1, offsets - 1)
-            query_mate = tl.load(query_pointer + mate_offsets, mask=mask, other=0.0).to(
-                tl.float32
-            )
-            key_mate = tl.load(key_pointer + mate_offsets, mask=mask, other=0.0).to(
-                tl.float32
-            )
+            query_mate = tl.load(query_pointer + mate_offsets, mask=mask, other=0.0).to(tl.float32)
+            key_mate = tl.load(key_pointer + mate_offsets, mask=mask, other=0.0).to(tl.float32)
             query_rotated = tl.where((column & 1) == 0, -query_mate, query_mate)
             key_rotated = tl.where((column & 1) == 0, -key_mate, key_mate)
         else:
-            mate_offsets = tl.where(
-                column < HALF_WIDTH, offsets + HALF_WIDTH, offsets - HALF_WIDTH
-            )
-            query_mate = tl.load(query_pointer + mate_offsets, mask=mask, other=0.0).to(
-                tl.float32
-            )
-            key_mate = tl.load(key_pointer + mate_offsets, mask=mask, other=0.0).to(
-                tl.float32
-            )
+            mate_offsets = tl.where(column < HALF_WIDTH, offsets + HALF_WIDTH, offsets - HALF_WIDTH)
+            query_mate = tl.load(query_pointer + mate_offsets, mask=mask, other=0.0).to(tl.float32)
+            key_mate = tl.load(key_pointer + mate_offsets, mask=mask, other=0.0).to(tl.float32)
             query_rotated = tl.where(column < HALF_WIDTH, -query_mate, query_mate)
             key_rotated = tl.where(column < HALF_WIDTH, -key_mate, key_mate)
         tl.store(
@@ -282,9 +261,7 @@ if triton is not None:
             query * cosine + query_rotated * sine,
             mask=mask,
         )
-        tl.store(
-            key_output_pointer + offsets, key * cosine + key_rotated * sine, mask=mask
-        )
+        tl.store(key_output_pointer + offsets, key * cosine + key_rotated * sine, mask=mask)
 
     @triton.jit
     def argmax_kernel(
@@ -317,9 +294,7 @@ if triton is not None:
         offsets = tl.program_id(0) * BLOCK_SIZE + tl.arange(0, BLOCK_SIZE)
         mask = offsets < element_count
         first_values = tl.load(first_pointer + offsets, mask=mask, other=0).to(tl.int64)
-        second_values = tl.load(second_pointer + offsets, mask=mask, other=0).to(
-            tl.int64
-        )
+        second_values = tl.load(second_pointer + offsets, mask=mask, other=0).to(tl.int64)
         first_values = tl.where(first_values < 0, -first_values, first_values)
         second_values = tl.where(second_values < 0, -second_values, second_values)
         for _ in tl.static_range(0, 64):
@@ -417,9 +392,7 @@ if triton is not None:
             else:
                 coordinate = (outer_index // INDEX_OUTER_STRIDE_6) % INDEX_OUTER_SHAPE_6
                 source_base += coordinate * INPUT_OUTER_STRIDE_6
-        gathered_index = tl.load(index_pointer + offsets, mask=mask, other=0).to(
-            tl.int64
-        )
+        gathered_index = tl.load(index_pointer + offsets, mask=mask, other=0).to(tl.int64)
         source_offsets = source_base + gathered_index
         values = tl.load(input_pointer + source_offsets, mask=mask, other=0)
         tl.store(output_pointer + offsets, values, mask=mask)
@@ -444,9 +417,7 @@ if triton is not None:
         outer = offsets // index_row_width
         remainder = offsets % index_row_width
         coordinate = tl.load(index_pointer + offsets, mask=mask, other=0).to(tl.int64)
-        output_offsets = (
-            outer * data_row_width + coordinate * inner_size + (remainder % inner_size)
-        )
+        output_offsets = outer * data_row_width + coordinate * inner_size + (remainder % inner_size)
         values = tl.load(update_pointer + offsets, mask=mask, other=0)
         if REDUCE_ADD:
             tl.atomic_add(output_pointer + output_offsets, values, mask=mask)
@@ -496,12 +467,8 @@ if triton is not None:
         ).to(tl.float32)
         original = values
         for output_column in tl.static_range(0, K):
-            selected_index = (
-                tl.argmax(values, axis=0) if LARGEST else tl.argmin(values, axis=0)
-            )
-            selected_value = (
-                tl.max(values, axis=0) if LARGEST else tl.min(values, axis=0)
-            )
+            selected_index = tl.argmax(values, axis=0) if LARGEST else tl.argmin(values, axis=0)
+            selected_value = tl.max(values, axis=0) if LARGEST else tl.min(values, axis=0)
             tl.store(value_output_pointer + row * K + output_column, selected_value)
             tl.store(index_output_pointer + row * K + output_column, selected_index)
             sentinel = -float("inf") if LARGEST else float("inf")
@@ -533,12 +500,8 @@ if triton is not None:
             source_sequence = sequence - tap
             valid = mask & (source_sequence >= 0)
             safe_sequence = tl.where(source_sequence >= 0, source_sequence, 0)
-            source_offsets = (
-                safe_sequence * batch_size * hidden_size + batch * hidden_size + hidden
-            )
-            values = tl.load(input_pointer + source_offsets, mask=valid, other=0.0).to(
-                tl.float32
-            )
+            source_offsets = safe_sequence * batch_size * hidden_size + batch * hidden_size + hidden
+            values = tl.load(input_pointer + source_offsets, mask=valid, other=0.0).to(tl.float32)
             weights = tl.load(
                 weight_pointer + (window - 1 - tap) * hidden_size + hidden,
                 mask=mask,
@@ -546,9 +509,7 @@ if triton is not None:
             ).to(tl.float32)
             result += values * weights
         if HAS_MASK:
-            active = tl.load(
-                mask_pointer + batch * sequence_length + sequence, mask=mask, other=0
-            )
+            active = tl.load(mask_pointer + batch * sequence_length + sequence, mask=mask, other=0)
             result = tl.where(active != 0, result, 0.0)
         tl.store(output_pointer + offsets, result, mask=mask)
 
@@ -569,9 +530,7 @@ if triton is not None:
             candidate = tl.load(input_pointer + row_offset + column)
             candidate_is_nan = candidate != candidate
             running_is_nan = running_value != running_value
-            take_candidate = candidate_is_nan | (
-                ~running_is_nan & (candidate < running_value)
-            )
+            take_candidate = candidate_is_nan | (~running_is_nan & (candidate < running_value))
             running_value = tl.where(take_candidate, candidate, running_value)
             running_index = tl.where(take_candidate, column, running_index)
             tl.store(value_output_pointer + row_offset + column, running_value)
@@ -603,18 +562,6 @@ if triton is not None:
 def is_available(device: torch.device) -> bool:
     """Return whether Triton-Ascend is importable for ``device``."""
     return device.type == "npu" and triton is not None
-
-
-def canonical_input(input: torch.Tensor, dim: int) -> tuple[torch.Tensor, int]:
-    """Move a split dimension to the contiguous last-axis layout."""
-    normalized_dim = dim if dim >= 0 else input.ndim + dim
-    if normalized_dim < 0 or normalized_dim >= input.ndim:
-        raise ValueError("dim is out of range")
-    if input.size(normalized_dim) % 2:
-        raise ValueError("the split dimension must be even")
-    if normalized_dim == input.ndim - 1:
-        return input.contiguous(), normalized_dim
-    return input.movedim(normalized_dim, -1).contiguous(), normalized_dim
 
 
 def exp(
@@ -673,9 +620,7 @@ def swi_glu(input: torch.Tensor, dim: int = -1) -> torch.Tensor:
         if normalized_dim != input.ndim - 1:
             output = output.movedim(-1, normalized_dim)
         return output
-    grid, blocks_per_program = launch_configuration(
-        element_count, TRITON_SWIGLU_BLOCK_SIZE
-    )
+    grid, blocks_per_program = launch_configuration(element_count, TRITON_SWIGLU_BLOCK_SIZE)
     swi_glu_kernel[grid](
         first_values.reshape(-1),
         second_values.reshape(-1),
@@ -689,9 +634,7 @@ def swi_glu(input: torch.Tensor, dim: int = -1) -> torch.Tensor:
     return output
 
 
-def rms_norm(
-    input: torch.Tensor, weight: torch.Tensor, epsilon: float = 1e-6
-) -> torch.Tensor:
+def rms_norm(input: torch.Tensor, weight: torch.Tensor, epsilon: float = 1e-6) -> torch.Tensor:
     """Run a standalone Triton RMSNorm kernel on an Ascend NPU."""
     if input.device.type != "npu":
         raise RuntimeError("Triton-Ascend RMSNorm require an Ascend NPU")
@@ -743,9 +686,7 @@ def dynamic_quant(input: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
     width = input_values.shape[-1]
     row_count = input_values.numel() // width
     if row_count > MAX_CORE_DIM:
-        raise RuntimeError(
-            "Triton dynamic quantization row count exceeds the launch envelope"
-        )
+        raise RuntimeError("Triton dynamic quantization row count exceeds the launch envelope")
     codes = torch.empty_like(input_values, dtype=torch.int8)
     scales = torch.empty(row_count, dtype=torch.float32, device=input.device)
     dynamic_quant_kernel[(row_count,)](
@@ -927,16 +868,11 @@ def gather(input: torch.Tensor, index: torch.Tensor, dim: int = 0) -> torch.Tens
     canonical_index = index.movedim(normalized_dim, -1).contiguous()
     input_outer_shape = canonical_input.shape[:-1]
     index_outer_shape = canonical_index.shape[:-1]
-    if any(
-        index_outer_shape[axis] > input_outer_shape[axis]
-        for axis in range(input.ndim - 1)
-    ):
+    if any(index_outer_shape[axis] > input_outer_shape[axis] for axis in range(input.ndim - 1)):
         raise ValueError("index outer dimensions must fit within input dimensions")
     index_width = canonical_index.shape[-1]
     if index_width == 0:
-        return torch.empty_like(canonical_index, dtype=input.dtype).movedim(
-            -1, normalized_dim
-        )
+        return torch.empty_like(canonical_index, dtype=input.dtype).movedim(-1, normalized_dim)
     element_count = canonical_index.numel()
     output = torch.empty_like(canonical_index, dtype=input.dtype)
     outer_rank = input.ndim - 1
@@ -946,9 +882,7 @@ def gather(input: torch.Tensor, index: torch.Tensor, dim: int = 0) -> torch.Tens
     index_outer_strides = [
         int(canonical_index.stride(axis) // index_width) for axis in range(outer_rank)
     ]
-    input_outer_strides = [
-        int(canonical_input.stride(axis)) for axis in range(outer_rank)
-    ]
+    input_outer_strides = [int(canonical_input.stride(axis)) for axis in range(outer_rank)]
     index_outer_shape.extend([1] * (MAX_GATHER_OUTER_RANK - outer_rank))
     index_outer_strides.extend([1] * (MAX_GATHER_OUTER_RANK - outer_rank))
     input_outer_strides.extend([0] * (MAX_GATHER_OUTER_RANK - outer_rank))
@@ -1091,9 +1025,7 @@ def transpose(input: torch.Tensor, perm: list[int]) -> torch.Tensor:
     output = torch.empty((columns, rows), dtype=input.dtype, device=input.device)
     block_rows = 32
     block_columns = 32
-    transpose_2d_kernel[
-        (triton.cdiv(rows, block_rows), triton.cdiv(columns, block_columns))
-    ](
+    transpose_2d_kernel[(triton.cdiv(rows, block_rows), triton.cdiv(columns, block_columns))](
         input_values,
         output,
         rows,
@@ -1266,9 +1198,7 @@ def moe_gating_top_k_softmax(
 ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
     """Fuse standalone Triton softmax and top-k for MoE gate logits."""
     if input.device.type != "npu":
-        raise RuntimeError(
-            "Triton-Ascend moe_gating_top_k_softmax require an Ascend NPU"
-        )
+        raise RuntimeError("Triton-Ascend moe_gating_top_k_softmax require an Ascend NPU")
     if input.ndim < 2 or input.dtype not in (
         torch.float16,
         torch.bfloat16,
@@ -1313,9 +1243,7 @@ def linear_cross_entropy(
     if labels.dtype not in (torch.int32, torch.int64):
         raise ValueError("labels must be integer")
     logits = torch.matmul(hidden, weight.transpose(0, 1))
-    return (
-        cross_entropy_loss(logits, labels, reduction, ignore_index).float().reshape(1)
-    )
+    return cross_entropy_loss(logits, labels, reduction, ignore_index).float().reshape(1)
 
 
 def strided_slice(
@@ -1400,12 +1328,8 @@ def top_k(
     row_count = canonical.numel() // width
     if row_count > MAX_CORE_DIM:
         raise RuntimeError("Triton top_k row count exceeds the launch envelope")
-    values = torch.empty(
-        (*canonical.shape[:-1], k), dtype=input.dtype, device=input.device
-    )
-    indices = torch.empty(
-        (*canonical.shape[:-1], k), dtype=torch.int64, device=input.device
-    )
+    values = torch.empty((*canonical.shape[:-1], k), dtype=input.dtype, device=input.device)
+    indices = torch.empty((*canonical.shape[:-1], k), dtype=torch.int64, device=input.device)
     top_k_kernel[(row_count,)](
         canonical.reshape(-1),
         values.reshape(-1),

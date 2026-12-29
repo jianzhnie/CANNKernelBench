@@ -4,15 +4,14 @@ from __future__ import annotations
 
 import torch
 
+from .._backend_utils import canonical_input
 from .._operator_catalog import ALL_OPERATORS
 
 BACKEND_NAME = "tilelang"
 SUPPORTED_OPERATORS = ALL_OPERATORS
 NATIVE_OPERATORS = ("exp", "swi_glu", "rms_norm", "softmax", "transpose")
 REFERENCE_ADAPTER_OPERATORS = tuple(
-    operator_name
-    for operator_name in ALL_OPERATORS
-    if operator_name not in NATIVE_OPERATORS
+    operator_name for operator_name in ALL_OPERATORS if operator_name not in NATIVE_OPERATORS
 )
 
 
@@ -26,18 +25,6 @@ def is_available(device: torch.device) -> bool:
     except (ImportError, OSError):
         return False
     return hasattr(tilelang, "jit")
-
-
-def canonical_input(input: torch.Tensor, dim: int) -> tuple[torch.Tensor, int]:
-    """Move a split dimension to the contiguous last-axis layout."""
-    normalized_dim = dim if dim >= 0 else input.ndim + dim
-    if normalized_dim < 0 or normalized_dim >= input.ndim:
-        raise ValueError("dim is out of range")
-    if input.size(normalized_dim) % 2:
-        raise ValueError("the split dimension must be even")
-    if normalized_dim == input.ndim - 1:
-        return input.contiguous(), normalized_dim
-    return input.movedim(normalized_dim, -1).contiguous(), normalized_dim
 
 
 def exp(
@@ -68,9 +55,7 @@ def swi_glu(input: torch.Tensor, dim: int = -1) -> torch.Tensor:
     return output
 
 
-def rms_norm(
-    input: torch.Tensor, weight: torch.Tensor, epsilon: float = 1e-6
-) -> torch.Tensor:
+def rms_norm(input: torch.Tensor, weight: torch.Tensor, epsilon: float = 1e-6) -> torch.Tensor:
     """Run a standalone TileLang RMSNorm program on an Ascend NPU."""
     if input.device.type != "npu":
         raise RuntimeError("TileLang RMSNorm require an Ascend NPU")

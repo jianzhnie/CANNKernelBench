@@ -1,7 +1,6 @@
 """tilelang implementation for ``exp``."""
 
 import torch
-from ._runtime import *
 
 
 def exp(

@@ -11,8 +11,9 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------------------------------------
 
+from typing import Tuple
+
 import torch
-from typing import Tuple, List, Union
 
 """
 GroupedMatmulSwigluQuant 算子 Torch Golden 参考实现
@@ -63,7 +64,9 @@ def grouped_matmul_swiglu_quant(
     else:
         ends = list(group_list)  # 确保是列表
 
-    assert len(ends) == E and ends[-1] <= M, "group_list must be cumsum of length E and not exceed M"
+    assert len(ends) == E and ends[-1] <= M, (
+        "group_list must be cumsum of length E and not exceed M"
+    )
     starts = [0] + ends[:-1]
 
     dequant = torch.empty((M, N), dtype=torch.float32, device=x.device)

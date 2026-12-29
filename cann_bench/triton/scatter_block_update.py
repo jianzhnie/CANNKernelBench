@@ -1,18 +1,8 @@
 """Triton-Ascend implementation for ``scatter_block_update``."""
 
 from ._runtime import (
-    MAX_CORE_DIM,
-    MAX_GATHER_OUTER_RANK,
-    TRITON_BLOCK_SIZE,
-    canonical_input,
-    is_available,
-    triton,
-    tl,
     torch,
-    math,
-    launch_configuration,
 )
-
 from .scatter import scatter
 
 

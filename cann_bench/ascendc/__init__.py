@@ -1,22 +1,24 @@
 """Ascend C backend, split into one module per operator."""
 
+# These imports intentionally populate the backend's public re-export surface.
+# The public names are assembled from the catalog below, so static unused-import
+# checks cannot infer their use.
+# ruff: noqa: F401
+
 from ._runtime import (
     BACKEND_NAME,
-    NATIVE_OPERATORS,
     COMPOSITE_OPERATORS,
+    NATIVE_OPERATORS,
     REFERENCE_ADAPTER_OPERATORS,
     SUPPORTED_OPERATORS,
     compiler_available,
     is_available,
 )
-from .exp import exp
-from .gcd import gcd
-from .arg_max import arg_max
-from .swi_glu import swi_glu
 from .add_rms_norm_dynamic_quant import add_rms_norm_dynamic_quant
 from .aggregate_hidden import aggregate_hidden
 from .aggregate_hidden_grad import aggregate_hidden_grad
 from .apply_rotary_pos_emb import apply_rotary_pos_emb
+from .arg_max import arg_max
 from .attention_residual import attention_residual
 from .categorical_embedding_bag import categorical_embedding_bag
 from .compressed_sparse_attention_core import compressed_sparse_attention_core
@@ -31,10 +33,12 @@ from .dynamic_mx_quant import dynamic_mx_quant
 from .dynamic_quant import dynamic_quant
 from .embedding_hash_table_lookup_or_insert import embedding_hash_table_lookup_or_insert
 from .engram_gate_fusion import engram_gate_fusion
+from .exp import exp
 from .fft_conv import fft_conv
 from .flash_attention_score_grad_enhance import flash_attention_score_grad_enhance
 from .fused_causal_conv1d import fused_causal_conv1d
 from .gather import gather
+from .gcd import gcd
 from .gqa import gqa
 from .grid_sampler_3d import grid_sampler_3d
 from .grouped_matmul import grouped_matmul
@@ -61,8 +65,11 @@ from .scatter_block_update import scatter_block_update
 from .selective_scan import selective_scan
 from .softmax import softmax
 from .sparse_flash_attention import sparse_flash_attention
-from .sparse_lightning_indexer_grad_kl_loss_enhance import sparse_lightning_indexer_grad_kl_loss_enhance
+from .sparse_lightning_indexer_grad_kl_loss_enhance import (
+    sparse_lightning_indexer_grad_kl_loss_enhance,
+)
 from .strided_slice import strided_slice
+from .swi_glu import swi_glu
 from .tensor_program_vm import tensor_program_vm
 from .top_k import top_k
 from .transpose import transpose
@@ -78,10 +85,5 @@ __all__ = [
     "REFERENCE_ADAPTER_OPERATORS",
     "is_available",
     "compiler_available",
-    "exp",
-    "arg_max",
-    "gcd",
-    "swi_glu",
+    *SUPPORTED_OPERATORS,
 ]
-
-__all__.extend(COMPOSITE_OPERATORS)

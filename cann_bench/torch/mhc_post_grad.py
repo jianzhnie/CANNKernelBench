@@ -12,12 +12,16 @@
 # ----------------------------------------------------------------------------------------------------------
 
 import torch
-from typing import Optional
 
 
-def get_input(grad_output: torch.Tensor, x: torch.Tensor,
-              h_res: torch.Tensor, h_out: torch.Tensor,
-              h_post: torch.Tensor, **kwargs):
+def get_input(
+    grad_output: torch.Tensor,
+    x: torch.Tensor,
+    h_res: torch.Tensor,
+    h_out: torch.Tensor,
+    h_post: torch.Tensor,
+    **kwargs,
+):
     """
     预处理输入，确保满足算子的语义约束：
     - h_res: 使用 Sinkhorn 算法生成双随机矩阵（行和=列和=1）
@@ -26,9 +30,7 @@ def get_input(grad_output: torch.Tensor, x: torch.Tensor,
     return (grad_output, x, h_res, h_out, h_post)
 
 
-def _generate_dsmat_sinkhorn(orig_tsr: torch.Tensor,
-                              max_iter: int = 100,
-                              tol: float = 1e-8):
+def _generate_dsmat_sinkhorn(orig_tsr: torch.Tensor, max_iter: int = 100, tol: float = 1e-8):
     """使用 Sinkhorn 算法生成双随机矩阵（行和=列和=1）"""
     shape_list = list(orig_tsr.shape)
     orig_device = orig_tsr.device
@@ -53,9 +55,12 @@ def _generate_dsmat_sinkhorn(orig_tsr: torch.Tensor,
 
 
 def mhc_post_grad(
-        grad_output: torch.Tensor, x: torch.Tensor,
-        h_res: torch.Tensor, h_out: torch.Tensor,
-        h_post: torch.Tensor):
+    grad_output: torch.Tensor,
+    x: torch.Tensor,
+    h_res: torch.Tensor,
+    h_out: torch.Tensor,
+    h_post: torch.Tensor,
+):
     """
     Manifold Constrained Hyper Connection Post 反向梯度算子（小算子拼接实现）。
     使用 float64 高精度计算，避免 float32 大 reduction 数值相消导致的精度抖动。
@@ -100,5 +105,9 @@ def mhc_post_grad(
     # grad_x[k,j] = sum_i h_res[k,i] * dy[i,j] = h_res @ dy
     grad_x = torch.matmul(h_res_fp64, dy)
 
-    return (grad_x.to(orig_dtype), grad_h_res.to(orig_h_res_dtype),
-            grad_h_out.to(orig_dtype), grad_h_post.to(orig_h_res_dtype))
+    return (
+        grad_x.to(orig_dtype),
+        grad_h_res.to(orig_h_res_dtype),
+        grad_h_out.to(orig_dtype),
+        grad_h_post.to(orig_h_res_dtype),
+    )

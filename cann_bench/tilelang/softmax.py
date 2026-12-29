@@ -1,7 +1,8 @@
 """tilelang implementation for ``softmax``."""
 
 import torch
-from ._runtime import *
+
+from ._runtime import is_available
 
 
 def softmax(input: torch.Tensor, dim: int = -1) -> torch.Tensor:

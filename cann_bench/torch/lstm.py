@@ -11,8 +11,9 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------------------------------------
 
-import torch
 from typing import List, Optional, Tuple
+
+import torch
 
 """
 LSTM 算子 Torch Golden 参考实现
@@ -162,8 +163,21 @@ def _lstm_forward(
     # situation so the standalone backend remains executable on device.
     if x.device.type == "npu":
         return _manual_lstm(
-            x, weight_ih, weight_hh, inputSize, hiddenSize, numLayers, bias,
-            batchFirst, bidirectional, projSize, bias_ih, bias_hh, weight_hr, h0, c0,
+            x,
+            weight_ih,
+            weight_hh,
+            inputSize,
+            hiddenSize,
+            numLayers,
+            bias,
+            batchFirst,
+            bidirectional,
+            projSize,
+            bias_ih,
+            bias_hh,
+            weight_hr,
+            h0,
+            c0,
             compute_dtype,
         )
 
@@ -223,13 +237,21 @@ def _lstm_forward(
     x_compute = x.to(compute_dtype)
     if h0 is None:
         batch_size = x.shape[1] if not batchFirst else x.shape[0]
-        h0 = torch.zeros(numLayers * num_directions, batch_size, effective_hidden, dtype=compute_dtype, device=x.device)
+        h0 = torch.zeros(
+            numLayers * num_directions,
+            batch_size,
+            effective_hidden,
+            dtype=compute_dtype,
+            device=x.device,
+        )
     else:
         h0 = h0.to(compute_dtype)
 
     if c0 is None:
         batch_size = x.shape[1] if not batchFirst else x.shape[0]
-        c0 = torch.zeros(numLayers * num_directions, batch_size, hiddenSize, dtype=compute_dtype, device=x.device)
+        c0 = torch.zeros(
+            numLayers * num_directions, batch_size, hiddenSize, dtype=compute_dtype, device=x.device
+        )
     else:
         c0 = c0.to(compute_dtype)
 
@@ -241,21 +263,45 @@ def _lstm_forward(
     return y, hn, cn
 
 
-def _manual_lstm(x, weight_ih, weight_hh, inputSize, hiddenSize, numLayers,
-                 bias, batchFirst, bidirectional, projSize, bias_ih, bias_hh,
-                 weight_hr, h0, c0, compute_dtype):
+def _manual_lstm(
+    x,
+    weight_ih,
+    weight_hh,
+    inputSize,
+    hiddenSize,
+    numLayers,
+    bias,
+    batchFirst,
+    bidirectional,
+    projSize,
+    bias_ih,
+    bias_hh,
+    weight_hr,
+    h0,
+    c0,
+    compute_dtype,
+):
     directions = 2 if bidirectional else 1
     seq = x.transpose(0, 1) if batchFirst else x
     seq = seq.to(compute_dtype)
     batch = seq.shape[1]
     hs = projSize if projSize else hiddenSize
-    h_init = h0.to(compute_dtype) if h0 is not None else torch.zeros(numLayers * directions, batch, hs, device=x.device, dtype=compute_dtype)
-    c_init = c0.to(compute_dtype) if c0 is not None else torch.zeros(numLayers * directions, batch, hiddenSize, device=x.device, dtype=compute_dtype)
+    h_init = (
+        h0.to(compute_dtype)
+        if h0 is not None
+        else torch.zeros(numLayers * directions, batch, hs, device=x.device, dtype=compute_dtype)
+    )
+    c_init = (
+        c0.to(compute_dtype)
+        if c0 is not None
+        else torch.zeros(
+            numLayers * directions, batch, hiddenSize, device=x.device, dtype=compute_dtype
+        )
+    )
     layer_input = seq
     all_h, all_c = [], []
     for layer in range(numLayers):
         outputs = []
-        next_layer = []
         for direction in range(directions):
             idx = layer * directions + direction
             h = h_init[idx]
@@ -264,7 +310,11 @@ def _manual_lstm(x, weight_ih, weight_hh, inputSize, hiddenSize, numLayers,
             bi = bias_ih[idx].to(compute_dtype) if bias and bias_ih is not None else 0
             bh = bias_hh[idx].to(compute_dtype) if bias and bias_hh is not None else 0
             wr = weight_hr[idx].to(compute_dtype) if projSize and weight_hr is not None else None
-            indices = range(layer_input.shape[0] - 1, -1, -1) if direction else range(layer_input.shape[0])
+            indices = (
+                range(layer_input.shape[0] - 1, -1, -1)
+                if direction
+                else range(layer_input.shape[0])
+            )
             vals = [None] * layer_input.shape[0]
             for t in indices:
                 gates = torch.matmul(layer_input[t], wi.t()) + torch.matmul(h, wh.t()) + bi + bh
@@ -274,8 +324,10 @@ def _manual_lstm(x, weight_ih, weight_hh, inputSize, hiddenSize, numLayers,
                 h = torch.matmul(h_full, wr.t()) if wr is not None else h_full
                 vals[t] = h
             outputs.append(torch.stack(vals, 0))
-            all_h.append(h); all_c.append(c)
+            all_h.append(h)
+            all_c.append(c)
         layer_input = torch.cat(outputs, dim=-1)
     y = layer_input.to(x.dtype)
-    if batchFirst: y = y.transpose(0, 1)
+    if batchFirst:
+        y = y.transpose(0, 1)
     return y, torch.stack(all_h).to(x.dtype), torch.stack(all_c).to(x.dtype)

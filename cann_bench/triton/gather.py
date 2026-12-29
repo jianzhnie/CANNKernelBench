@@ -1,17 +1,11 @@
 """Triton-Ascend implementation for ``gather``."""
 
 from ._runtime import (
-    MAX_CORE_DIM,
     MAX_GATHER_OUTER_RANK,
     TRITON_BLOCK_SIZE,
-    canonical_input,
-    is_available,
-    triton,
-    tl,
-    torch,
-    math,
-    launch_configuration,
     gather_kernel,
+    torch,
+    triton,
 )
 
 
@@ -32,16 +26,11 @@ def gather(input: torch.Tensor, index: torch.Tensor, dim: int = 0) -> torch.Tens
     canonical_index = index.movedim(normalized_dim, -1).contiguous()
     input_outer_shape = canonical_input.shape[:-1]
     index_outer_shape = canonical_index.shape[:-1]
-    if any(
-        index_outer_shape[axis] > input_outer_shape[axis]
-        for axis in range(input.ndim - 1)
-    ):
+    if any(index_outer_shape[axis] > input_outer_shape[axis] for axis in range(input.ndim - 1)):
         raise ValueError("index outer dimensions must fit within input dimensions")
     index_width = canonical_index.shape[-1]
     if index_width == 0:
-        return torch.empty_like(canonical_index, dtype=input.dtype).movedim(
-            -1, normalized_dim
-        )
+        return torch.empty_like(canonical_index, dtype=input.dtype).movedim(-1, normalized_dim)
     element_count = canonical_index.numel()
     output = torch.empty_like(canonical_index, dtype=input.dtype)
     outer_rank = input.ndim - 1
@@ -51,9 +40,7 @@ def gather(input: torch.Tensor, index: torch.Tensor, dim: int = 0) -> torch.Tens
     index_outer_strides = [
         int(canonical_index.stride(axis) // index_width) for axis in range(outer_rank)
     ]
-    input_outer_strides = [
-        int(canonical_input.stride(axis)) for axis in range(outer_rank)
-    ]
+    input_outer_strides = [int(canonical_input.stride(axis)) for axis in range(outer_rank)]
     index_outer_shape.extend([1] * (MAX_GATHER_OUTER_RANK - outer_rank))
     index_outer_strides.extend([1] * (MAX_GATHER_OUTER_RANK - outer_rank))
     input_outer_strides.extend([0] * (MAX_GATHER_OUTER_RANK - outer_rank))

@@ -1,17 +1,9 @@
 """Triton-Ascend implementation for ``transpose``."""
 
 from ._runtime import (
-    MAX_CORE_DIM,
-    MAX_GATHER_OUTER_RANK,
-    TRITON_BLOCK_SIZE,
-    canonical_input,
-    is_available,
-    triton,
-    tl,
     torch,
-    math,
-    launch_configuration,
     transpose_2d_kernel,
+    triton,
 )
 
 
@@ -28,9 +20,7 @@ def transpose(input: torch.Tensor, perm: list[int]) -> torch.Tensor:
     output = torch.empty((columns, rows), dtype=input.dtype, device=input.device)
     block_rows = 32
     block_columns = 32
-    transpose_2d_kernel[
-        (triton.cdiv(rows, block_rows), triton.cdiv(columns, block_columns))
-    ](
+    transpose_2d_kernel[(triton.cdiv(rows, block_rows), triton.cdiv(columns, block_columns))](
         input_values,
         output,
         rows,

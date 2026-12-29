@@ -1,7 +1,8 @@
 """ascendc implementation for ``exp``."""
 
 import torch
-from ._runtime import *
+
+from ._runtime import compiler_available
 
 
 def exp(

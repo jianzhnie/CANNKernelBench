@@ -1,18 +1,12 @@
 """Triton-Ascend implementation for ``swi_glu``."""
 
 from ._runtime import (
-    MAX_CORE_DIM,
-    MAX_GATHER_OUTER_RANK,
-    TRITON_BLOCK_SIZE,
     TRITON_SWIGLU_BLOCK_SIZE,
     canonical_input,
-    is_available,
-    triton,
-    tl,
-    torch,
-    math,
     launch_configuration,
     swi_glu_kernel,
+    torch,
+    triton,
 )
 
 
@@ -30,9 +24,7 @@ def swi_glu(input: torch.Tensor, dim: int = -1) -> torch.Tensor:
         if normalized_dim != input.ndim - 1:
             output = output.movedim(-1, normalized_dim)
         return output
-    grid, blocks_per_program = launch_configuration(
-        element_count, TRITON_SWIGLU_BLOCK_SIZE
-    )
+    grid, blocks_per_program = launch_configuration(element_count, TRITON_SWIGLU_BLOCK_SIZE)
     swi_glu_kernel[grid](
         first_values.reshape(-1),
         second_values.reshape(-1),

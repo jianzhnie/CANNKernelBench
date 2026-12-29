@@ -639,15 +639,25 @@ void cann_bench_aggregate_hidden_grad(GM_ADDR grad_output, GM_ADDR input,
                     }
                 }
             }
-            gw[k * hidden + h] = sum;
+            // The forward window is stored in reverse temporal order.  The
+            // k-th backward offset therefore writes to weight[2-k].
+            gw[(2 - k) * hidden + h] = sum;
         }
     }
     for (uint32_t t = 0; t < sequence; ++t) {
         for (uint32_t b = 0; b < batch; ++b) {
             for (uint32_t h = 0; h < hidden; ++h) {
-                float value = go[(t * batch + b) * hidden + h] * wt[2 * hidden + h];
-                if (t + 1 < sequence) value += go[((t + 1) * batch + b) * hidden + h] * wt[hidden + h];
-                if (t + 2 < sequence) value += go[((t + 2) * batch + b) * hidden + h] * wt[h];
+                uint32_t output_index = (t * batch + b) * hidden + h;
+                float value = (mask == nullptr || mk[b * sequence + t])
+                    ? go[output_index] * wt[2 * hidden + h] : 0.0f;
+                if (t + 1 < sequence &&
+                    (mask == nullptr || mk[b * sequence + t + 1])) {
+                    value += go[((t + 1) * batch + b) * hidden + h] * wt[hidden + h];
+                }
+                if (t + 2 < sequence &&
+                    (mask == nullptr || mk[b * sequence + t + 2])) {
+                    value += go[((t + 2) * batch + b) * hidden + h] * wt[h];
+                }
                 gi[(t * batch + b) * hidden + h] = value;
             }
         }
@@ -791,7 +801,11 @@ void cann_bench_grid_sampler_nearest(GM_ADDR input, GM_ADDR indices, GM_ADDR out
         int32_t h = ids[voxel * 3 + 1];
         int32_t w = ids[voxel * 3 + 2];
         if (base < 0 || h < 0 || w < 0) y[index] = 0.0f;
-        else y[index] = x[(((b * in_d + (uint32_t)base) * in_h + (uint32_t)h) * in_w + (uint32_t)w) * channels + c];
+        // PyTorch's public contract is NCDHW.  Keep the channel dimension
+        // outside the spatial product when translating the packed address.
+        // The previous expression treated the input as NDHWC and silently
+        // returned wrong values for every channel count greater than one.
+        else y[index] = x[(((b * channels + c) * in_d + (uint32_t)base) * in_h + (uint32_t)h) * in_w + (uint32_t)w];
     }
 }
 
@@ -853,12 +867,37 @@ void cann_bench_unique_i32(GM_ADDR input, GM_ADDR output, GM_ADDR inverse,
     auto y = reinterpret_cast<__gm__ int32_t *>(output);
     auto inv = reinterpret_cast<__gm__ int64_t *>(inverse);
     auto cnt = reinterpret_cast<__gm__ int32_t *>(count);
+    // torch.unique's default contract returns sorted unique values.  Select
+    // the next minimum value in ascending order, then fill inverse indices
+    // against that sorted table.  The task sizes are intentionally bounded,
+    // and this scalar implementation keeps the ordering deterministic across
+    // cores and CANN versions.
     uint32_t unique_count = 0;
     for (uint32_t i = 0; i < n; ++i) {
-        int32_t value = x[i]; int32_t found = -1;
-        for (uint32_t j = 0; j < unique_count; ++j) if (y[j] == value) { found = (int32_t)j; break; }
-        if (found < 0) { found = (int32_t)unique_count; y[unique_count++] = value; }
-        inv[i] = found;
+        int32_t value = x[i];
+        bool already_present = false;
+        for (uint32_t j = 0; j < unique_count; ++j) {
+            if (y[j] == value) {
+                already_present = true;
+                break;
+            }
+        }
+        if (!already_present) {
+            uint32_t position = unique_count;
+            while (position > 0 && y[position - 1] > value) {
+                y[position] = y[position - 1];
+                --position;
+            }
+            y[position] = value;
+            ++unique_count;
+        }
+    }
+    for (uint32_t i = 0; i < n; ++i) {
+        int32_t position = 0;
+        while (position < static_cast<int32_t>(unique_count) && y[position] != x[i]) {
+            ++position;
+        }
+        inv[i] = position;
     }
     *cnt = (int32_t)unique_count;
 }

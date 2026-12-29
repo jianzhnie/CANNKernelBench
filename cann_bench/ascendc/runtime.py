@@ -801,7 +801,10 @@ def launch_unique_i32(input_values, return_inverse=False):
     status = load_library().launch_unique_i32(stream_pointer(values), 1, values.data_ptr(), output.data_ptr(), inverse.data_ptr(), count.data_ptr(), n)
     if status != 0: raise RuntimeError(f"Ascend C unique launch failed with status {status}")
     size = int(count.cpu().item()); result = output[:size]
-    return (result, inverse) if return_inverse else result
+    # torch.unique flattens the values while preserving the input shape for
+    # the inverse map.  Returning a flat inverse tensor breaks multi-
+    # dimensional official cases even when the values themselves match.
+    return (result, inverse.reshape(input_values.shape)) if return_inverse else result
 
 def launch_moe_reroute_f32(tokens, counts, scales=None):
     n, experts = counts.shape; token_count, hidden = tokens.shape
@@ -829,7 +832,15 @@ def launch_conv2d(input_values, filter_values, bias, strides, pads, dilations):
     return output
 
 def launch_depthwise_conv2d(input_values, filter_values, bias, strides, pads, dilations):
-    values=input_values.contiguous(); filt=filter_values.contiguous(); b=bias.contiguous(); batch,channels,in_h,in_w=values.shape; kh,kw=filt.shape[-2:]; sh,sw=strides; dh,dw=dilations; pt,pb,pl,pr=pads; out_h=(in_h+pt+pb-dh*(kh-1)-1)//sh+1; out_w=(in_w+pl+pr-dw*(kw-1)-1)//sw+1; output=torch.empty((batch,channels,out_h,out_w),dtype=torch.float32,device=values.device)
+    values=input_values.contiguous(); filt=filter_values.contiguous(); b=bias.contiguous(); batch,channels,in_h,in_w=values.shape; kh,kw=filt.shape[-2:]; sh,sw=strides; dh,dw=dilations
+    if len(pads) == 2:
+        pt = pb = pads[0]
+        pl = pr = pads[1]
+    elif len(pads) == 4:
+        pt, pb, pl, pr = pads
+    else:
+        raise ValueError("depthwise_conv_2d padding must have length 2 or 4")
+    out_h=(in_h+pt+pb-dh*(kh-1)-1)//sh+1; out_w=(in_w+pl+pr-dw*(kw-1)-1)//sw+1; output=torch.empty((batch,channels,out_h,out_w),dtype=torch.float32,device=values.device)
     status=load_library().launch_depthwise_conv2d(stream_pointer(values),1,values.data_ptr(),filt.data_ptr(),b.data_ptr(),output.data_ptr(),batch,channels,in_h,in_w,kh,kw,sh,sw,dh,dw,pt,pl,out_h,out_w)
     if status != 0: raise RuntimeError(f"Ascend C depthwise_conv2d launch failed with status {status}")
     return output

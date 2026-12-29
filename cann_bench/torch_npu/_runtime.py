@@ -8,7 +8,13 @@ except ImportError:  # pragma: no cover - optional NPU dependency
     torch_npu = None
 
 BACKEND_NAME = "torch_npu"
-SUPPORTED_OPERATORS = ("exp", "swi_glu")
+SUPPORTED_OPERATORS = (
+    "cross_entropy_loss",
+    "dynamic_quant",
+    "exp",
+    "rms_norm",
+    "swi_glu",
+)
 NATIVE_OPERATORS = ("cross_entropy_loss", "dynamic_quant", "rms_norm")
 
 
@@ -36,9 +42,7 @@ def exp(
     shift: float = 0.0,
 ) -> torch.Tensor:
     """Run the PyTorch NPU dispatch path for the generalized exponential."""
-    compute_dtype = (
-        torch.float32 if input.dtype in (torch.float16, torch.bfloat16) else input.dtype
-    )
+    compute_dtype = torch.float32 if input.dtype in (torch.float16, torch.bfloat16) else input.dtype
     exponent = input.to(compute_dtype) * scale + shift
     if base > 0:
         exponent = exponent * torch.log(
@@ -63,9 +67,7 @@ def dynamic_quant(input: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
     return torch_npu.npu_dynamic_quant(input)
 
 
-def rms_norm(
-    input: torch.Tensor, weight: torch.Tensor, epsilon: float = 1e-6
-) -> torch.Tensor:
+def rms_norm(input: torch.Tensor, weight: torch.Tensor, epsilon: float = 1e-6) -> torch.Tensor:
     """Run the native RMSNorm operator and return its normalized output."""
     if input.device.type != "npu":
         raise RuntimeError("torch_npu RMSNorm require an Ascend NPU")

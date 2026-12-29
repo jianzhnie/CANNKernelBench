@@ -1,6 +1,5 @@
 """Triton-Ascend NPU route for 3D grid sampling."""
 
-import torch
 import torch.nn.functional as functional
 
 from ._composite import run_reference

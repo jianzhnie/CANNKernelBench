@@ -2,22 +2,13 @@
 
 from ._runtime import (
     MAX_CORE_DIM,
-    MAX_GATHER_OUTER_RANK,
-    TRITON_BLOCK_SIZE,
-    canonical_input,
-    is_available,
-    triton,
-    tl,
-    torch,
-    math,
-    launch_configuration,
     rms_norm_kernel,
+    torch,
+    triton,
 )
 
 
-def rms_norm(
-    input: torch.Tensor, weight: torch.Tensor, epsilon: float = 1e-6
-) -> torch.Tensor:
+def rms_norm(input: torch.Tensor, weight: torch.Tensor, epsilon: float = 1e-6) -> torch.Tensor:
     """Run a standalone Triton RMSNorm kernel on an Ascend NPU."""
     if input.device.type != "npu":
         raise RuntimeError("Triton-Ascend RMSNorm require an Ascend NPU")

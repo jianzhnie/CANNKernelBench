@@ -12,7 +12,6 @@
 # ----------------------------------------------------------------------------------------------------------
 
 import torch
-import numpy as np
 
 try:
     from ..triton import (
@@ -82,9 +81,7 @@ def moe_gating_top_k_softmax(
         row_idx_range = torch.arange(
             output_shape[0] * output_shape[1], dtype=torch.int32, device=x.device
         )
-        row_idx = row_idx_range.reshape(output_shape[1], output_shape[0]).transpose(
-            0, 1
-        )
+        row_idx = row_idx_range.reshape(output_shape[1], output_shape[0]).transpose(0, 1)
     else:
         # 3D: (B, N, k)
         # 先把(B, N)看作整体，计算展平后的索引

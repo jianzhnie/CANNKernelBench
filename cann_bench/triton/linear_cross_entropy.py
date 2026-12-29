@@ -1,18 +1,8 @@
 """Triton-Ascend implementation for ``linear_cross_entropy``."""
 
 from ._runtime import (
-    MAX_CORE_DIM,
-    MAX_GATHER_OUTER_RANK,
-    TRITON_BLOCK_SIZE,
-    canonical_input,
-    is_available,
-    triton,
-    tl,
     torch,
-    math,
-    launch_configuration,
 )
-
 from .cross_entropy_loss import cross_entropy_loss
 
 
@@ -33,9 +23,7 @@ def linear_cross_entropy(
     if labels.dtype not in (torch.int32, torch.int64):
         raise ValueError("labels must be integer")
     logits = torch.matmul(hidden, weight.transpose(0, 1))
-    return (
-        cross_entropy_loss(logits, labels, reduction, ignore_index).float().reshape(1)
-    )
+    return cross_entropy_loss(logits, labels, reduction, ignore_index).float().reshape(1)
 
 
 __all__ = ["linear_cross_entropy"]

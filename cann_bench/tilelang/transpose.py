@@ -1,7 +1,8 @@
 """tilelang implementation for ``transpose``."""
 
 import torch
-from ._runtime import *
+
+from ._runtime import is_available
 
 
 def transpose(input: torch.Tensor, perm: list[int]) -> torch.Tensor:
