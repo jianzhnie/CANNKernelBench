@@ -17,8 +17,6 @@ import torch.nn.functional as functional
 ASCEND_C_ARCHITECTURE = "dav-2201"
 VECTOR_WIDTH = 2048
 FLOAT_LANES = 8
-
-
 @cache
 def load_library() -> ctypes.CDLL:
     """Compile and load the standalone Ascend C baseline library once."""
@@ -175,6 +173,57 @@ def load_library() -> ctypes.CDLL:
     dynamic_arguments = [ctypes.c_void_p, ctypes.c_uint32, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_uint32, ctypes.c_uint32]
     library.launch_dynamic_quant_f32.argtypes = dynamic_arguments
     library.launch_dynamic_quant_f32.restype = ctypes.c_int
+    library.launch_rms_norm.argtypes = [
+        ctypes.c_void_p, ctypes.c_uint32, ctypes.c_void_p, ctypes.c_void_p,
+        ctypes.c_void_p, ctypes.c_uint32, ctypes.c_uint32, ctypes.c_float,
+        ctypes.c_float,
+    ]
+    library.launch_rms_norm.restype = ctypes.c_int
+    library.launch_aggregate_hidden.argtypes = [
+        ctypes.c_void_p, ctypes.c_uint32, ctypes.c_void_p, ctypes.c_void_p,
+        ctypes.c_void_p, ctypes.c_void_p, ctypes.c_uint32, ctypes.c_uint32,
+        ctypes.c_uint32,
+    ]
+    library.launch_aggregate_hidden.restype = ctypes.c_int
+    library.launch_aggregate_hidden_grad.argtypes = [
+        ctypes.c_void_p, ctypes.c_uint32, ctypes.c_void_p, ctypes.c_void_p,
+        ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p,
+        ctypes.c_uint32, ctypes.c_uint32, ctypes.c_uint32,
+    ]
+    library.launch_aggregate_hidden_grad.restype = ctypes.c_int
+    library.launch_scatter_block_update.argtypes = [
+        ctypes.c_void_p, ctypes.c_uint32, ctypes.c_void_p, ctypes.c_void_p,
+        ctypes.c_void_p, ctypes.c_void_p, ctypes.c_uint32, ctypes.c_uint32,
+        ctypes.c_uint32, ctypes.c_uint32,
+    ]
+    library.launch_scatter_block_update.restype = ctypes.c_int
+    library.launch_dilation_2d.argtypes = [
+        ctypes.c_void_p, ctypes.c_uint32, ctypes.c_void_p, ctypes.c_void_p,
+        ctypes.c_void_p, ctypes.c_uint32, ctypes.c_uint32, ctypes.c_uint32,
+        ctypes.c_uint32, ctypes.c_uint32, ctypes.c_uint32, ctypes.c_uint32,
+        ctypes.c_uint32, ctypes.c_uint32, ctypes.c_uint32, ctypes.c_uint32,
+        ctypes.c_uint32,
+    ]
+    library.launch_dilation_2d.restype = ctypes.c_int
+    library.launch_categorical_embedding_bag.argtypes = [
+        ctypes.c_void_p, ctypes.c_uint32, ctypes.c_void_p, ctypes.c_void_p,
+        ctypes.c_void_p, ctypes.c_void_p, ctypes.c_uint32, ctypes.c_uint32,
+        ctypes.c_uint32, ctypes.c_uint32, ctypes.c_uint32, ctypes.c_bool,
+        ctypes.c_int32,
+    ]
+    library.launch_categorical_embedding_bag.restype = ctypes.c_int
+    library.launch_grid_sampler_nearest.argtypes = [ctypes.c_void_p, ctypes.c_uint32, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_uint32, ctypes.c_uint32, ctypes.c_uint32, ctypes.c_uint32, ctypes.c_uint32, ctypes.c_uint32, ctypes.c_uint32]
+    library.launch_grid_sampler_nearest.restype = ctypes.c_int
+    library.launch_nms.argtypes = [ctypes.c_void_p, ctypes.c_uint32, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_uint32, ctypes.c_float]
+    library.launch_nms.restype = ctypes.c_int
+    library.launch_unique_i32.argtypes = [ctypes.c_void_p, ctypes.c_uint32, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_uint32]
+    library.launch_unique_i32.restype = ctypes.c_int
+    library.launch_moe_reroute_f32.argtypes = [ctypes.c_void_p, ctypes.c_uint32, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_uint32, ctypes.c_uint32]
+    library.launch_moe_reroute_f32.restype = ctypes.c_int
+    library.launch_conv2d.argtypes = [ctypes.c_void_p, ctypes.c_uint32] + [ctypes.c_void_p]*4 + [ctypes.c_uint32]*11 + [ctypes.c_int32]*2 + [ctypes.c_uint32]*2
+    library.launch_conv2d.restype = ctypes.c_int
+    library.launch_depthwise_conv2d.argtypes = [ctypes.c_void_p, ctypes.c_uint32] + [ctypes.c_void_p]*4 + [ctypes.c_uint32]*10 + [ctypes.c_int32]*2 + [ctypes.c_uint32]*2
+    library.launch_depthwise_conv2d.restype = ctypes.c_int
     return library
 
 
@@ -316,7 +365,9 @@ def launch_softmax(input_values: torch.Tensor, dim: int = -1) -> torch.Tensor:
         values = functional.pad(values, (0, padded_width - width), value=float("-inf"))
     rows = values.numel() // padded_width
     output_values = torch.empty_like(values)
-    grid = min(24, max(1, rows))
+    # A single block keeps row ownership deterministic on the standalone
+    # launcher. The kernel itself iterates over all rows.
+    grid = 1
     status = load_library().launch_softmax(
         stream_pointer(values), grid, values.data_ptr(), output_values.data_ptr(), rows, padded_width
     )
@@ -595,3 +646,190 @@ def launch_dynamic_quant(input_values: torch.Tensor) -> tuple[torch.Tensor, torc
     status = load_library().launch_dynamic_quant_f32(stream_pointer(values), 1, values.data_ptr(), output.data_ptr(), scales.data_ptr(), rows, width)
     if status != 0: raise RuntimeError(f"Ascend C dynamic quant launch failed with status {status}")
     return output, scales
+
+
+def launch_rms_norm(input_values: torch.Tensor, gamma: torch.Tensor,
+                    epsilon: float = 1e-6) -> torch.Tensor:
+    """Launch the row-wise Ascend C RMS normalization kernel."""
+    if input_values.ndim < 1 or gamma.ndim != 1:
+        raise ValueError("Ascend C rms_norm expects x (..., D) and gamma (D,)")
+    if input_values.shape[-1] != gamma.shape[0]:
+        raise ValueError("rms_norm gamma width must match the input last dimension")
+    values = input_values.float().contiguous()
+    weights = gamma.float().contiguous()
+    output = torch.empty_like(values)
+    width = values.shape[-1]
+    rows = values.numel() // width
+    grid = min(24, max(1, rows))
+    status = load_library().launch_rms_norm(
+        stream_pointer(values), grid, values.data_ptr(), weights.data_ptr(),
+        output.data_ptr(), rows, width, float(epsilon), 1.0 / width,
+    )
+    if status != 0:
+        raise RuntimeError(f"Ascend C rms_norm launch failed with status {status}")
+    return output.to(input_values.dtype)
+
+
+def launch_aggregate_hidden(input_values: torch.Tensor, weight: torch.Tensor,
+                            mask: torch.Tensor | None = None) -> torch.Tensor:
+    if input_values.ndim != 3 or weight.ndim != 2 or weight.shape[0] != 3:
+        raise ValueError("aggregate_hidden expects input (S,B,H) and weight (3,H)")
+    sequence, batch, hidden = input_values.shape
+    if weight.shape[1] != hidden:
+        raise ValueError("aggregate_hidden weight width must match hidden size")
+    values = input_values.float().contiguous()
+    weights = weight.float().contiguous()
+    mask_values = None if mask is None else mask.to(torch.uint8).contiguous()
+    output = torch.empty_like(values)
+    status = load_library().launch_aggregate_hidden(
+        stream_pointer(values), 1, values.data_ptr(), weights.data_ptr(),
+        0 if mask_values is None else mask_values.data_ptr(), output.data_ptr(),
+        sequence, batch, hidden,
+    )
+    if status != 0:
+        raise RuntimeError(f"Ascend C aggregate_hidden launch failed with status {status}")
+    return output.to(input_values.dtype)
+
+
+def launch_aggregate_hidden_grad(grad_output: torch.Tensor, input_values: torch.Tensor,
+                                 weight: torch.Tensor, mask: torch.Tensor | None = None):
+    values = grad_output.float().contiguous()
+    source = input_values.float().contiguous()
+    weights = weight.float().contiguous()
+    sequence, batch, hidden = values.shape
+    mask_values = None if mask is None else mask.to(torch.uint8).contiguous()
+    grad_input = torch.empty_like(values)
+    grad_weight = torch.empty_like(weights)
+    status = load_library().launch_aggregate_hidden_grad(
+        stream_pointer(values), 1, values.data_ptr(), source.data_ptr(),
+        weights.data_ptr(), 0 if mask_values is None else mask_values.data_ptr(),
+        grad_input.data_ptr(), grad_weight.data_ptr(), sequence, batch, hidden,
+    )
+    if status != 0:
+        raise RuntimeError(f"Ascend C aggregate_hidden_grad launch failed with status {status}")
+    return grad_input.to(grad_output.dtype), grad_weight.to(weight.dtype)
+
+
+def launch_scatter_block_update(input_values: torch.Tensor, indices: torch.Tensor,
+                                updates: torch.Tensor) -> torch.Tensor:
+    if input_values.ndim != 3 or indices.ndim != 2 or indices.shape[1] != 2:
+        raise ValueError("scatter_block_update expects input (R,C,D) and indices (T,2)")
+    if updates.ndim != 2 or updates.shape[0] != indices.shape[0] or updates.shape[1] != input_values.shape[-1]:
+        raise ValueError("scatter_block_update update shape mismatch")
+    values = input_values.float().contiguous()
+    idx = indices.to(torch.int32).contiguous()
+    upd = updates.float().contiguous()
+    output = torch.empty_like(values)
+    rows, cols, depth = values.shape
+    status = load_library().launch_scatter_block_update(
+        stream_pointer(values), 1, values.data_ptr(), idx.data_ptr(), upd.data_ptr(),
+        output.data_ptr(), indices.shape[0], rows, cols, depth,
+    )
+    if status != 0:
+        raise RuntimeError(f"Ascend C scatter_block_update launch failed with status {status}")
+    return output.to(input_values.dtype)
+
+
+def launch_dilation_2d(input_values: torch.Tensor, filter_values: torch.Tensor,
+                       strides: list[int], rates: list[int]) -> torch.Tensor:
+    if input_values.ndim != 4 or filter_values.ndim != 3:
+        raise ValueError("dilation_2d expects NHWC input and HWC filter")
+    batch, in_h, in_w, channels = input_values.shape
+    filter_h, filter_w, filter_channels = filter_values.shape
+    if filter_channels != channels or strides[0] != 1 or strides[3] != 1 or rates[0] != 1 or rates[3] != 1:
+        raise ValueError("dilation_2d shape or stride/rate contract mismatch")
+    stride_h, stride_w = strides[1], strides[2]
+    rate_h, rate_w = rates[1], rates[2]
+    effective_h = (filter_h - 1) * rate_h + 1
+    effective_w = (filter_w - 1) * rate_w + 1
+    out_h = (in_h - effective_h + stride_h) // stride_h
+    out_w = (in_w - effective_w + stride_w) // stride_w
+    values = input_values.float().contiguous()
+    filt = filter_values.float().contiguous()
+    output = torch.empty((batch, out_h, out_w, channels), dtype=torch.float32, device=input_values.device)
+    status = load_library().launch_dilation_2d(
+        stream_pointer(values), 1, values.data_ptr(), filt.data_ptr(), output.data_ptr(),
+        batch, in_h, in_w, channels, filter_h, filter_w, stride_h, stride_w,
+        rate_h, rate_w, out_h, out_w,
+    )
+    if status != 0: raise RuntimeError(f"Ascend C dilation_2d launch failed with status {status}")
+    return output.to(input_values.dtype)
+
+
+def launch_categorical_embedding_bag(indices: torch.Tensor, table: torch.Tensor,
+                                     bias: torch.Tensor | None, mean_pool: bool,
+                                     padding_idx: int) -> torch.Tensor:
+    if indices.ndim != 3 or indices.dtype not in (torch.int32, torch.int64) or table.ndim != 2 or table.dtype != torch.float32:
+        raise ValueError("native categorical_embedding_bag expects int indices and FP32 table")
+    batch, features, bag = indices.shape
+    vocab, dim = table.shape
+    ids = indices.to(torch.int32).contiguous(); emb = table.contiguous()
+    bias_values = None if bias is None else bias.float().contiguous()
+    output = torch.empty((batch, features, dim), dtype=torch.float32, device=table.device)
+    status = load_library().launch_categorical_embedding_bag(
+        stream_pointer(emb), 1, ids.data_ptr(), emb.data_ptr(),
+        0 if bias_values is None else bias_values.data_ptr(), output.data_ptr(),
+        batch, features, bag, vocab, dim, bool(mean_pool), int(padding_idx),
+    )
+    if status != 0: raise RuntimeError(f"Ascend C categorical_embedding_bag launch failed with status {status}")
+    return output
+
+def launch_grid_sampler_nearest(input_values, grid_values, align_corners=False):
+    batch, channels, in_d, in_h, in_w = input_values.shape
+    _, out_d, out_h, out_w, _ = grid_values.shape
+    coords = []
+    for axis, size in enumerate((in_d, in_h, in_w)):
+        coord = (grid_values[..., axis].float() + 1) * ((size - 1) / 2 if align_corners else size / 2) - (0 if align_corners else 0.5)
+        rounded = torch.round(coord).to(torch.int32)
+        coords.append(torch.where((rounded >= 0) & (rounded < size), rounded, torch.full_like(rounded, -1)))
+    ids = torch.stack(coords, dim=-1).contiguous(); values = input_values.contiguous()
+    output = torch.empty((batch, channels, out_d, out_h, out_w), dtype=torch.float32, device=input_values.device)
+    status = load_library().launch_grid_sampler_nearest(stream_pointer(values), 1, values.data_ptr(), ids.data_ptr(), output.data_ptr(), batch, channels, in_d, in_h, in_w, out_d, out_h, out_w)
+    if status != 0: raise RuntimeError(f"Ascend C grid_sampler_3d launch failed with status {status}")
+    return output
+
+def launch_nms(boxes, scores, threshold):
+    values = boxes.float().contiguous(); confidence = scores.float().contiguous(); n = values.shape[0]
+    output = torch.empty(n, dtype=torch.int64, device=boxes.device); count = torch.empty(1, dtype=torch.int32, device=boxes.device)
+    status = load_library().launch_nms(stream_pointer(values), 1, values.data_ptr(), confidence.data_ptr(), output.data_ptr(), count.data_ptr(), n, float(threshold))
+    if status != 0: raise RuntimeError(f"Ascend C nms launch failed with status {status}")
+    return output[:int(count.cpu().item())]
+
+def launch_unique_i32(input_values, return_inverse=False):
+    values = input_values.to(torch.int32).contiguous(); n = values.numel()
+    output = torch.empty(n, dtype=torch.int32, device=values.device); inverse = torch.empty(n, dtype=torch.int64, device=values.device); count = torch.empty(1, dtype=torch.int32, device=values.device)
+    status = load_library().launch_unique_i32(stream_pointer(values), 1, values.data_ptr(), output.data_ptr(), inverse.data_ptr(), count.data_ptr(), n)
+    if status != 0: raise RuntimeError(f"Ascend C unique launch failed with status {status}")
+    size = int(count.cpu().item()); result = output[:size]
+    return (result, inverse) if return_inverse else result
+
+def launch_moe_reroute_f32(tokens, counts, scales=None):
+    n, experts = counts.shape; token_count, hidden = tokens.shape
+    c = counts.to(torch.int64).cpu(); src_counts = c.reshape(-1); dst_counts = c.t().reshape(-1)
+    def excl(v): return torch.cat([v.new_zeros(1), v.cumsum(0)[:-1]])
+    src_start = excl(src_counts); dst_start = excl(dst_counts).reshape(experts, n).t().reshape(-1)
+    block = torch.repeat_interleave(torch.arange(n * experts), src_counts)
+    dst_pos = dst_start[block] + (torch.arange(token_count) - src_start[block])
+    perm = torch.empty(token_count, dtype=torch.int32); perm[dst_pos] = torch.arange(token_count, dtype=torch.int32); perm = perm.to(tokens.device)
+    values = tokens.float().contiguous(); output = torch.empty_like(values)
+    status = load_library().launch_moe_reroute_f32(stream_pointer(values), 1, values.data_ptr(), perm.data_ptr(), output.data_ptr(), token_count, hidden)
+    if status != 0: raise RuntimeError(f"Ascend C moe_re_routing launch failed with status {status}")
+    perm_scales = torch.zeros(token_count, dtype=torch.float32, device=tokens.device) if scales is None else scales[perm]
+    expert_count = counts.sum(dim=0)
+    return output.to(tokens.dtype), perm_scales, perm, expert_count
+
+def launch_conv2d(input_values, filter_values, bias, strides, pads, dilations):
+    values = input_values.contiguous(); filt = filter_values.contiguous(); b = bias.contiguous()
+    batch, in_channels, in_h, in_w = values.shape; out_channels, _, kh, kw = filt.shape
+    sh, sw = strides; dh, dw = dilations; pt, pb, pl, pr = pads
+    out_h = (in_h + pt + pb - dh * (kh - 1) - 1) // sh + 1; out_w = (in_w + pl + pr - dw * (kw - 1) - 1) // sw + 1
+    output = torch.empty((batch, out_channels, out_h, out_w), dtype=torch.float32, device=values.device)
+    status = load_library().launch_conv2d(stream_pointer(values), 1, values.data_ptr(), filt.data_ptr(), b.data_ptr(), output.data_ptr(), batch, in_channels, in_h, in_w, out_channels, kh, kw, sh, sw, dh, dw, pt, pl, out_h, out_w)
+    if status != 0: raise RuntimeError(f"Ascend C conv2d launch failed with status {status}")
+    return output
+
+def launch_depthwise_conv2d(input_values, filter_values, bias, strides, pads, dilations):
+    values=input_values.contiguous(); filt=filter_values.contiguous(); b=bias.contiguous(); batch,channels,in_h,in_w=values.shape; kh,kw=filt.shape[-2:]; sh,sw=strides; dh,dw=dilations; pt,pb,pl,pr=pads; out_h=(in_h+pt+pb-dh*(kh-1)-1)//sh+1; out_w=(in_w+pl+pr-dw*(kw-1)-1)//sw+1; output=torch.empty((batch,channels,out_h,out_w),dtype=torch.float32,device=values.device)
+    status=load_library().launch_depthwise_conv2d(stream_pointer(values),1,values.data_ptr(),filt.data_ptr(),b.data_ptr(),output.data_ptr(),batch,channels,in_h,in_w,kh,kw,sh,sw,dh,dw,pt,pl,out_h,out_w)
+    if status != 0: raise RuntimeError(f"Ascend C depthwise_conv2d launch failed with status {status}")
+    return output

@@ -3,6 +3,7 @@
 
 namespace cann_bench {
 
+
 using namespace AscendC;
 constexpr uint32_t kVectorWidth = 2048;
 
@@ -536,6 +537,437 @@ void cann_bench_softmax(GM_ADDR input, GM_ADDR output, uint32_t rows,
         AscendC::PipeBarrier<PIPE_ALL>();
     }
 }
+
+// Row-wise RMS normalization. Inputs and output are FP32 buffers. The Python
+// adapter performs dtype conversion and restores the original dtype.
+extern "C" [[bisheng::core_ratio(0, 1)]] __global__ __aicore__
+void cann_bench_rms_norm(GM_ADDR input, GM_ADDR gamma, GM_ADDR output,
+                         uint32_t rows, uint32_t width, float epsilon,
+                         float inverse_width) {
+    if ASCEND_IS_AIC {
+        return;
+    }
+    auto input_values = reinterpret_cast<__gm__ float *>(input);
+    auto gamma_values = reinterpret_cast<__gm__ float *>(gamma);
+    auto output_values = reinterpret_cast<__gm__ float *>(output);
+    for (uint32_t row = 0; row < rows; ++row) {
+        uint32_t base = row * width;
+        float sum = 0.0f;
+        for (uint32_t column = 0; column < width; ++column) {
+            float value = input_values[base + column];
+            sum += value * value;
+        }
+        float inverse = 1.0f / sqrt(sum * inverse_width + epsilon);
+        for (uint32_t column = 0; column < width; ++column) {
+            output_values[base + column] =
+                input_values[base + column] * inverse * gamma_values[column];
+        }
+    }
+}
+
+extern "C" int launch_rms_norm(void* stream, uint32_t grid, uint8_t* input,
+                                 uint8_t* gamma, uint8_t* output,
+                                 uint32_t rows, uint32_t width, float epsilon,
+                                 float inverse_width) {
+    cann_bench_rms_norm<<<grid, nullptr, stream>>>(input, gamma, output, rows,
+                                                    width, epsilon, inverse_width);
+    return aclrtPeekAtLastError(ACL_RT_THREAD_LEVEL);
+}
+
+extern "C" [[bisheng::core_ratio(0, 1)]] __global__ __aicore__
+void cann_bench_aggregate_hidden(GM_ADDR input, GM_ADDR weight, GM_ADDR mask,
+                                 GM_ADDR output, uint32_t sequence,
+                                 uint32_t batch, uint32_t hidden) {
+    if ASCEND_IS_AIC {
+        return;
+    }
+    auto input_values = reinterpret_cast<__gm__ float *>(input);
+    auto weight_values = reinterpret_cast<__gm__ float *>(weight);
+    auto output_values = reinterpret_cast<__gm__ float *>(output);
+    auto mask_values = reinterpret_cast<__gm__ uint8_t *>(mask);
+    uint32_t total = sequence * batch * hidden;
+    for (uint32_t index = AscendC::GetBlockIdx(); index < total;
+         index += AscendC::GetBlockNum()) {
+        uint32_t h = index % hidden;
+        uint32_t b = (index / hidden) % batch;
+        uint32_t token = index / (hidden * batch);
+        float value = 0.0f;
+        if (token < sequence) {
+            value += input_values[(token * batch + b) * hidden + h] * weight_values[2 * hidden + h];
+        }
+        if (token >= 1) {
+            value += input_values[((token - 1) * batch + b) * hidden + h] * weight_values[hidden + h];
+        }
+        if (token >= 2) {
+            value += input_values[((token - 2) * batch + b) * hidden + h] * weight_values[h];
+        }
+        output_values[index] = mask == nullptr || mask_values[b * sequence + token] ? value : 0.0f;
+    }
+}
+
+extern "C" int launch_aggregate_hidden(void* stream, uint32_t grid,
+                                         uint8_t* input, uint8_t* weight,
+                                         uint8_t* mask, uint8_t* output,
+                                         uint32_t sequence, uint32_t batch,
+                                         uint32_t hidden) {
+    cann_bench_aggregate_hidden<<<grid, nullptr, stream>>>(input, weight, mask,
+        output, sequence, batch, hidden);
+    return aclrtPeekAtLastError(ACL_RT_THREAD_LEVEL);
+}
+
+extern "C" [[bisheng::core_ratio(0, 1)]] __global__ __aicore__
+void cann_bench_aggregate_hidden_grad(GM_ADDR grad_output, GM_ADDR input,
+                                      GM_ADDR weight, GM_ADDR mask,
+                                      GM_ADDR grad_input, GM_ADDR grad_weight,
+                                      uint32_t sequence, uint32_t batch,
+                                      uint32_t hidden) {
+    if ASCEND_IS_AIC { return; }
+    auto go = reinterpret_cast<__gm__ float *>(grad_output);
+    auto in = reinterpret_cast<__gm__ float *>(input);
+    auto wt = reinterpret_cast<__gm__ float *>(weight);
+    auto gi = reinterpret_cast<__gm__ float *>(grad_input);
+    auto gw = reinterpret_cast<__gm__ float *>(grad_weight);
+    auto mk = reinterpret_cast<__gm__ uint8_t *>(mask);
+    for (uint32_t h = 0; h < hidden; ++h) {
+        for (uint32_t k = 0; k < 3; ++k) {
+            float sum = 0.0f;
+            for (uint32_t t = k; t < sequence; ++t) {
+                for (uint32_t b = 0; b < batch; ++b) {
+                    uint32_t oi = (t * batch + b) * hidden + h;
+                    if (mask == nullptr || mk[b * sequence + t]) {
+                        sum += go[oi] * in[((t - k) * batch + b) * hidden + h];
+                    }
+                }
+            }
+            gw[k * hidden + h] = sum;
+        }
+    }
+    for (uint32_t t = 0; t < sequence; ++t) {
+        for (uint32_t b = 0; b < batch; ++b) {
+            for (uint32_t h = 0; h < hidden; ++h) {
+                float value = go[(t * batch + b) * hidden + h] * wt[2 * hidden + h];
+                if (t + 1 < sequence) value += go[((t + 1) * batch + b) * hidden + h] * wt[hidden + h];
+                if (t + 2 < sequence) value += go[((t + 2) * batch + b) * hidden + h] * wt[h];
+                gi[(t * batch + b) * hidden + h] = value;
+            }
+        }
+    }
+}
+
+extern "C" int launch_aggregate_hidden_grad(void* stream, uint32_t grid,
+    uint8_t* grad_output, uint8_t* input, uint8_t* weight, uint8_t* mask,
+    uint8_t* grad_input, uint8_t* grad_weight, uint32_t sequence,
+    uint32_t batch, uint32_t hidden) {
+    cann_bench_aggregate_hidden_grad<<<grid, nullptr, stream>>>(grad_output, input,
+        weight, mask, grad_input, grad_weight, sequence, batch, hidden);
+    return aclrtPeekAtLastError(ACL_RT_THREAD_LEVEL);
+}
+
+extern "C" [[bisheng::core_ratio(0, 1)]] __global__ __aicore__
+void cann_bench_scatter_block_update(GM_ADDR input, GM_ADDR indices,
+                                     GM_ADDR updates, GM_ADDR output,
+                                     uint32_t blocks, uint32_t rows,
+                                     uint32_t cols, uint32_t depth) {
+    if ASCEND_IS_AIC { return; }
+    auto src = reinterpret_cast<__gm__ float *>(input);
+    auto idx = reinterpret_cast<__gm__ int32_t *>(indices);
+    auto upd = reinterpret_cast<__gm__ float *>(updates);
+    auto dst = reinterpret_cast<__gm__ float *>(output);
+    uint32_t total = rows * cols * depth;
+    for (uint32_t i = 0; i < total; ++i) dst[i] = src[i];
+    for (uint32_t block = 0; block < blocks; ++block) {
+        int32_t r = idx[block * 2];
+        int32_t c = idx[block * 2 + 1];
+        if (r < 0 || c < 0 || (uint32_t)r >= rows || (uint32_t)c >= cols) continue;
+        uint32_t dst_base = ((uint32_t)r * cols + (uint32_t)c) * depth;
+        uint32_t src_base = block * depth;
+        for (uint32_t d = 0; d < depth; ++d) dst[dst_base + d] = upd[src_base + d];
+    }
+}
+
+extern "C" int launch_scatter_block_update(void* stream, uint32_t grid,
+    uint8_t* input, uint8_t* indices, uint8_t* updates, uint8_t* output,
+    uint32_t blocks, uint32_t rows, uint32_t cols, uint32_t depth) {
+    cann_bench_scatter_block_update<<<grid, nullptr, stream>>>(input, indices,
+        updates, output, blocks, rows, cols, depth);
+    return aclrtPeekAtLastError(ACL_RT_THREAD_LEVEL);
+}
+
+extern "C" [[bisheng::core_ratio(0, 1)]] __global__ __aicore__
+void cann_bench_dilation_2d(GM_ADDR input, GM_ADDR filter, GM_ADDR output,
+    uint32_t batch, uint32_t in_h, uint32_t in_w, uint32_t channels,
+    uint32_t filter_h, uint32_t filter_w, uint32_t stride_h, uint32_t stride_w,
+    uint32_t rate_h, uint32_t rate_w, uint32_t out_h, uint32_t out_w) {
+    if ASCEND_IS_AIC { return; }
+    auto x = reinterpret_cast<__gm__ float *>(input);
+    auto f = reinterpret_cast<__gm__ float *>(filter);
+    auto y = reinterpret_cast<__gm__ float *>(output);
+    uint32_t total = batch * out_h * out_w * channels;
+    for (uint32_t index = AscendC::GetBlockIdx(); index < total; index += AscendC::GetBlockNum()) {
+        uint32_t c = index % channels;
+        uint32_t ox = (index / channels) % out_w;
+        uint32_t oy = (index / (channels * out_w)) % out_h;
+        uint32_t b = index / (channels * out_w * out_h);
+        float best = -3.402823466e+38f;
+        for (uint32_t fy = 0; fy < filter_h; ++fy) {
+            for (uint32_t fx = 0; fx < filter_w; ++fx) {
+                uint32_t iy = oy * stride_h + fy * rate_h;
+                uint32_t ix = ox * stride_w + fx * rate_w;
+                float value = x[((b * in_h + iy) * in_w + ix) * channels + c]
+                    + f[(fy * filter_w + fx) * channels + c];
+                if (value > best) best = value;
+            }
+        }
+        y[index] = best;
+    }
+}
+
+extern "C" int launch_dilation_2d(void* stream, uint32_t grid, uint8_t* input,
+    uint8_t* filter, uint8_t* output, uint32_t batch, uint32_t in_h,
+    uint32_t in_w, uint32_t channels, uint32_t filter_h, uint32_t filter_w,
+    uint32_t stride_h, uint32_t stride_w, uint32_t rate_h, uint32_t rate_w,
+    uint32_t out_h, uint32_t out_w) {
+    cann_bench_dilation_2d<<<grid, nullptr, stream>>>(input, filter, output,
+        batch, in_h, in_w, channels, filter_h, filter_w, stride_h, stride_w,
+        rate_h, rate_w, out_h, out_w);
+    return aclrtPeekAtLastError(ACL_RT_THREAD_LEVEL);
+}
+
+extern "C" [[bisheng::core_ratio(0, 1)]] __global__ __aicore__
+void cann_bench_categorical_embedding_bag(GM_ADDR indices, GM_ADDR table,
+    GM_ADDR bias, GM_ADDR output, uint32_t batch, uint32_t features,
+    uint32_t bag, uint32_t vocab, uint32_t dim, bool mean_pool, int32_t padding_idx) {
+    if ASCEND_IS_AIC { return; }
+    auto ids = reinterpret_cast<__gm__ int32_t *>(indices);
+    auto emb = reinterpret_cast<__gm__ float *>(table);
+    auto b = reinterpret_cast<__gm__ float *>(bias);
+    auto out = reinterpret_cast<__gm__ float *>(output);
+    uint32_t total = batch * features * dim;
+    for (uint32_t index = 0; index < total; ++index) {
+        uint32_t d = index % dim;
+        uint32_t feature = (index / dim) % features;
+        uint32_t batch_id = index / (dim * features);
+        float sum = 0.0f;
+        uint32_t valid_count = 0;
+        for (uint32_t k = 0; k < bag; ++k) {
+            int32_t id = ids[(batch_id * features + feature) * bag + k];
+            if (id != padding_idx && id >= 0 && (uint32_t)id < vocab) {
+                sum += emb[(uint32_t)id * dim + d];
+                ++valid_count;
+            }
+        }
+        if (mean_pool && valid_count > 0) sum /= valid_count;
+        if (bias != nullptr) sum += b[feature * dim + d];
+        out[index] = sum;
+    }
+}
+
+extern "C" int launch_categorical_embedding_bag(void* stream, uint32_t grid,
+    uint8_t* indices, uint8_t* table, uint8_t* bias, uint8_t* output,
+    uint32_t batch, uint32_t features, uint32_t bag, uint32_t vocab,
+    uint32_t dim, bool mean_pool, int32_t padding_idx) {
+    cann_bench_categorical_embedding_bag<<<grid, nullptr, stream>>>(indices, table,
+        bias, output, batch, features, bag, vocab, dim, mean_pool, padding_idx);
+    return aclrtPeekAtLastError(ACL_RT_THREAD_LEVEL);
+}
+
+extern "C" [[bisheng::core_ratio(0, 1)]] __global__ __aicore__
+void cann_bench_grid_sampler_nearest(GM_ADDR input, GM_ADDR indices, GM_ADDR output,
+    uint32_t batch, uint32_t channels, uint32_t in_d, uint32_t in_h, uint32_t in_w,
+    uint32_t out_d, uint32_t out_h, uint32_t out_w) {
+    if ASCEND_IS_AIC { return; }
+    auto x = reinterpret_cast<__gm__ float *>(input);
+    auto ids = reinterpret_cast<__gm__ int32_t *>(indices);
+    auto y = reinterpret_cast<__gm__ float *>(output);
+    uint32_t total = batch * channels * out_d * out_h * out_w;
+    for (uint32_t index = 0; index < total; ++index) {
+        uint32_t ow = index % out_w;
+        uint32_t oh = (index / out_w) % out_h;
+        uint32_t od = (index / (out_w * out_h)) % out_d;
+        uint32_t c = (index / (out_w * out_h * out_d)) % channels;
+        uint32_t b = index / (out_w * out_h * out_d * channels);
+        uint32_t voxel = ((b * out_d + od) * out_h + oh) * out_w + ow;
+        int32_t base = ids[voxel * 3];
+        int32_t h = ids[voxel * 3 + 1];
+        int32_t w = ids[voxel * 3 + 2];
+        if (base < 0 || h < 0 || w < 0) y[index] = 0.0f;
+        else y[index] = x[(((b * in_d + (uint32_t)base) * in_h + (uint32_t)h) * in_w + (uint32_t)w) * channels + c];
+    }
+}
+
+extern "C" int launch_grid_sampler_nearest(void* stream, uint32_t grid,
+    uint8_t* input, uint8_t* indices, uint8_t* output, uint32_t batch,
+    uint32_t channels, uint32_t in_d, uint32_t in_h, uint32_t in_w,
+    uint32_t out_d, uint32_t out_h, uint32_t out_w) {
+    cann_bench_grid_sampler_nearest<<<grid, nullptr, stream>>>(input, indices,
+        output, batch, channels, in_d, in_h, in_w, out_d, out_h, out_w);
+    return aclrtPeekAtLastError(ACL_RT_THREAD_LEVEL);
+}
+
+extern "C" [[bisheng::core_ratio(0, 1)]] __global__ __aicore__
+void cann_bench_nms(GM_ADDR boxes, GM_ADDR scores, GM_ADDR output, GM_ADDR count,
+                    uint32_t n, float threshold) {
+    if ASCEND_IS_AIC { return; }
+    auto b = reinterpret_cast<__gm__ float *>(boxes);
+    auto s = reinterpret_cast<__gm__ float *>(scores);
+    auto out = reinterpret_cast<__gm__ int64_t *>(output);
+    auto cnt = reinterpret_cast<__gm__ int32_t *>(count);
+    uint32_t kept = 0;
+    for (uint32_t iter = 0; iter < n; ++iter) {
+        float best = -3.402823466e+38f; int32_t best_id = -1;
+        for (uint32_t i = 0; i < n; ++i) {
+            bool suppressed = false;
+            for (uint32_t k = 0; k < kept; ++k) {
+                int32_t j = (int32_t)out[k];
+                float xx1 = b[i*4] > b[j*4] ? b[i*4] : b[j*4];
+                float yy1 = b[i*4+1] > b[j*4+1] ? b[i*4+1] : b[j*4+1];
+                float xx2 = b[i*4+2] < b[j*4+2] ? b[i*4+2] : b[j*4+2];
+                float yy2 = b[i*4+3] < b[j*4+3] ? b[i*4+3] : b[j*4+3];
+                float iw = xx2 - xx1 > 0 ? xx2 - xx1 : 0;
+                float ih = yy2 - yy1 > 0 ? yy2 - yy1 : 0;
+                float inter = iw * ih;
+                float ai = (b[i*4+2]-b[i*4])*(b[i*4+3]-b[i*4+1]);
+                float aj = (b[j*4+2]-b[j*4])*(b[j*4+3]-b[j*4+1]);
+                float iou = inter / (ai + aj - inter + 1e-6f);
+                if (iou > threshold) { suppressed = true; break; }
+            }
+            if (!suppressed && s[i] > best) { best = s[i]; best_id = (int32_t)i; }
+        }
+        if (best_id < 0) break;
+        out[kept++] = best_id;
+    }
+    *cnt = (int32_t)kept;
+}
+
+extern "C" int launch_nms(void* stream, uint32_t grid, uint8_t* boxes,
+    uint8_t* scores, uint8_t* output, uint8_t* count, uint32_t n, float threshold) {
+    cann_bench_nms<<<grid, nullptr, stream>>>(boxes, scores, output, count, n, threshold);
+    return aclrtPeekAtLastError(ACL_RT_THREAD_LEVEL);
+}
+
+extern "C" [[bisheng::core_ratio(0, 1)]] __global__ __aicore__
+void cann_bench_unique_i32(GM_ADDR input, GM_ADDR output, GM_ADDR inverse,
+                           GM_ADDR count, uint32_t n) {
+    if ASCEND_IS_AIC { return; }
+    auto x = reinterpret_cast<__gm__ int32_t *>(input);
+    auto y = reinterpret_cast<__gm__ int32_t *>(output);
+    auto inv = reinterpret_cast<__gm__ int64_t *>(inverse);
+    auto cnt = reinterpret_cast<__gm__ int32_t *>(count);
+    uint32_t unique_count = 0;
+    for (uint32_t i = 0; i < n; ++i) {
+        int32_t value = x[i]; int32_t found = -1;
+        for (uint32_t j = 0; j < unique_count; ++j) if (y[j] == value) { found = (int32_t)j; break; }
+        if (found < 0) { found = (int32_t)unique_count; y[unique_count++] = value; }
+        inv[i] = found;
+    }
+    *cnt = (int32_t)unique_count;
+}
+
+extern "C" int launch_unique_i32(void* stream, uint32_t grid, uint8_t* input,
+    uint8_t* output, uint8_t* inverse, uint8_t* count, uint32_t n) {
+    cann_bench_unique_i32<<<grid, nullptr, stream>>>(input, output, inverse, count, n);
+    return aclrtPeekAtLastError(ACL_RT_THREAD_LEVEL);
+}
+
+extern "C" [[bisheng::core_ratio(0, 1)]] __global__ __aicore__
+void cann_bench_moe_reroute_f32(GM_ADDR tokens, GM_ADDR indices, GM_ADDR output,
+                                uint32_t token_count, uint32_t hidden) {
+    if ASCEND_IS_AIC { return; }
+    auto src = reinterpret_cast<__gm__ float *>(tokens);
+    auto idx = reinterpret_cast<__gm__ int32_t *>(indices);
+    auto dst = reinterpret_cast<__gm__ float *>(output);
+    uint32_t total = token_count * hidden;
+    for (uint32_t i = 0; i < total; ++i) {
+        uint32_t d = i % hidden;
+        uint32_t row = i / hidden;
+        dst[i] = src[(uint32_t)idx[row] * hidden + d];
+    }
+}
+
+extern "C" int launch_moe_reroute_f32(void* stream, uint32_t grid, uint8_t* tokens,
+    uint8_t* indices, uint8_t* output, uint32_t token_count, uint32_t hidden) {
+    cann_bench_moe_reroute_f32<<<grid, nullptr, stream>>>(tokens, indices, output, token_count, hidden);
+    return aclrtPeekAtLastError(ACL_RT_THREAD_LEVEL);
+}
+
+extern "C" [[bisheng::core_ratio(0, 1)]] __global__ __aicore__
+void cann_bench_conv2d(GM_ADDR input, GM_ADDR filter, GM_ADDR bias, GM_ADDR output,
+    uint32_t batch, uint32_t in_channels, uint32_t in_h, uint32_t in_w,
+    uint32_t out_channels, uint32_t kernel_h, uint32_t kernel_w,
+    uint32_t stride_h, uint32_t stride_w, uint32_t dilation_h, uint32_t dilation_w,
+    int32_t pad_top, int32_t pad_left, uint32_t out_h, uint32_t out_w) {
+    if ASCEND_IS_AIC { return; }
+    auto x = reinterpret_cast<__gm__ float *>(input);
+    auto w = reinterpret_cast<__gm__ float *>(filter);
+    auto b = reinterpret_cast<__gm__ float *>(bias);
+    auto y = reinterpret_cast<__gm__ float *>(output);
+    uint32_t total = batch * out_channels * out_h * out_w;
+    for (uint32_t index = 0; index < total; ++index) {
+        uint32_t ow = index % out_w;
+        uint32_t oh = (index / out_w) % out_h;
+        uint32_t oc = (index / (out_w * out_h)) % out_channels;
+        uint32_t n = index / (out_w * out_h * out_channels);
+        float sum = b[oc];
+        for (uint32_t ic = 0; ic < in_channels; ++ic) {
+            for (uint32_t kh = 0; kh < kernel_h; ++kh) {
+                int32_t ih = (int32_t)(oh * stride_h + kh * dilation_h) - pad_top;
+                if (ih < 0 || (uint32_t)ih >= in_h) continue;
+                for (uint32_t kw = 0; kw < kernel_w; ++kw) {
+                    int32_t iw = (int32_t)(ow * stride_w + kw * dilation_w) - pad_left;
+                    if (iw < 0 || (uint32_t)iw >= in_w) continue;
+                    sum += x[((n * in_channels + ic) * in_h + (uint32_t)ih) * in_w + (uint32_t)iw]
+                        * w[((oc * in_channels + ic) * kernel_h + kh) * kernel_w + kw];
+                }
+            }
+        }
+        y[index] = sum;
+    }
+}
+
+extern "C" int launch_conv2d(void* stream, uint32_t grid, uint8_t* input,
+    uint8_t* filter, uint8_t* bias, uint8_t* output, uint32_t batch,
+    uint32_t in_channels, uint32_t in_h, uint32_t in_w, uint32_t out_channels,
+    uint32_t kernel_h, uint32_t kernel_w, uint32_t stride_h, uint32_t stride_w,
+    uint32_t dilation_h, uint32_t dilation_w, int32_t pad_top, int32_t pad_left,
+    uint32_t out_h, uint32_t out_w) {
+    cann_bench_conv2d<<<grid, nullptr, stream>>>(input, filter, bias, output,
+        batch, in_channels, in_h, in_w, out_channels, kernel_h, kernel_w,
+        stride_h, stride_w, dilation_h, dilation_w, pad_top, pad_left, out_h, out_w);
+    return aclrtPeekAtLastError(ACL_RT_THREAD_LEVEL);
+}
+
+extern "C" [[bisheng::core_ratio(0, 1)]] __global__ __aicore__
+void cann_bench_depthwise_conv2d(GM_ADDR input, GM_ADDR filter, GM_ADDR bias,
+    GM_ADDR output, uint32_t batch, uint32_t channels, uint32_t in_h, uint32_t in_w,
+    uint32_t kernel_h, uint32_t kernel_w, uint32_t stride_h, uint32_t stride_w,
+    uint32_t dilation_h, uint32_t dilation_w, int32_t pad_top, int32_t pad_left,
+    uint32_t out_h, uint32_t out_w) {
+    if ASCEND_IS_AIC { return; }
+    auto x = reinterpret_cast<__gm__ float *>(input); auto w = reinterpret_cast<__gm__ float *>(filter);
+    auto b = reinterpret_cast<__gm__ float *>(bias); auto y = reinterpret_cast<__gm__ float *>(output);
+    uint32_t total = batch * channels * out_h * out_w;
+    for (uint32_t index = 0; index < total; ++index) {
+        uint32_t ow=index%out_w, oh=(index/out_w)%out_h, c=(index/(out_w*out_h))%channels, n=index/(out_w*out_h*channels);
+        float sum=b[c];
+        for (uint32_t kh=0; kh<kernel_h; ++kh) { int32_t ih=(int32_t)(oh*stride_h+kh*dilation_h)-pad_top; if(ih<0||(uint32_t)ih>=in_h) continue;
+            for (uint32_t kw=0; kw<kernel_w; ++kw) { int32_t iw=(int32_t)(ow*stride_w+kw*dilation_w)-pad_left; if(iw<0||(uint32_t)iw>=in_w) continue;
+                sum += x[((n*channels+c)*in_h+(uint32_t)ih)*in_w+(uint32_t)iw] * w[(c*kernel_h+kh)*kernel_w+kw];
+            }
+        }
+        y[index]=sum;
+    }
+}
+
+extern "C" int launch_depthwise_conv2d(void* stream, uint32_t grid, uint8_t* input,
+    uint8_t* filter, uint8_t* bias, uint8_t* output, uint32_t batch, uint32_t channels,
+    uint32_t in_h, uint32_t in_w, uint32_t kernel_h, uint32_t kernel_w,
+    uint32_t stride_h, uint32_t stride_w, uint32_t dilation_h, uint32_t dilation_w,
+    int32_t pad_top, int32_t pad_left, uint32_t out_h, uint32_t out_w) {
+    cann_bench_depthwise_conv2d<<<grid, nullptr, stream>>>(input, filter, bias, output, batch, channels, in_h, in_w, kernel_h, kernel_w, stride_h, stride_w, dilation_h, dilation_w, pad_top, pad_left, out_h, out_w);
+    return aclrtPeekAtLastError(ACL_RT_THREAD_LEVEL);
+}
+
+
 
 extern "C" int launch_exp(void* stream, uint32_t grid, uint8_t* input,
                            uint8_t* output, uint32_t count, float scale,

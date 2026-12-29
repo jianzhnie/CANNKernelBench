@@ -1,6 +1,7 @@
 """Ascend C composite route for ``image_resize_normalize``."""
 from __future__ import annotations
 from typing import Any
+import torch
 from ._composite import run_reference
 
 def image_resize_normalize(*args: Any, **kwargs: Any) -> Any:

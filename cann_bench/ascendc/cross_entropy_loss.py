@@ -1,6 +1,7 @@
 """Ascend C composite route for ``cross_entropy_loss``."""
 from __future__ import annotations
 from typing import Any
+import torch
 from ._composite import run_reference
 
 def cross_entropy_loss(*args: Any, **kwargs: Any) -> Any:
