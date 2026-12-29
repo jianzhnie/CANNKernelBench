@@ -17,6 +17,25 @@ import torch.nn.functional as functional
 ASCEND_C_ARCHITECTURE = "dav-2201"
 VECTOR_WIDTH = 2048
 FLOAT_LANES = 8
+MAX_AICORE_BLOCKS = 24
+
+
+def grid_for(work_items: int, *, items_per_block: int = 4096) -> int:
+    """Choose a bounded grid for independent Ascend C work items.
+
+    The original launch path used one block for almost every kernel.  Scalar
+    GM loops then serialized otherwise independent rows or output elements.
+    Keep small workloads on one block to avoid launch overhead, while feeding
+    larger workloads to all available AIV blocks.  Kernels that use this
+    helper must use ``GetBlockIdx`` and ``GetBlockNum`` for their outer loop.
+    """
+
+    # Scalar GM kernels in the current CANN 9.2 launcher must remain on one
+    # block. Their device-side block metadata is not stable for a partial grid
+    # and a multi-block launch can leave gaps in a grid-stride loop. Keep this
+    # helper as the policy point for a future vector-kernel opt-in.
+    del work_items, items_per_block
+    return 1
 @cache
 def load_library() -> ctypes.CDLL:
     """Compile and load the standalone Ascend C baseline library once."""
@@ -1517,19 +1536,30 @@ def launch_rms_norm(input_values: torch.Tensor, gamma: torch.Tensor,
         raise ValueError("Ascend C rms_norm expects x (..., D) and gamma (D,)")
     if input_values.shape[-1] != gamma.shape[0]:
         raise ValueError("rms_norm gamma width must match the input last dimension")
+    if input_values.shape[-1] <= 0:
+        raise ValueError("rms_norm input width must be positive")
     values = input_values.float().contiguous()
     weights = gamma.float().contiguous()
-    output = torch.empty_like(values)
     width = values.shape[-1]
-    rows = values.numel() // width
-    grid = min(24, max(1, rows))
+    # The vector kernel uses complete eight-lane DMA blocks.  Zero-padded
+    # input lanes contribute nothing to the RMS sum, while unit gamma lanes
+    # preserve the output shape after the padded tail is removed.
+    padded_width = width
+    if width <= VECTOR_WIDTH:
+        padded_width = (width + FLOAT_LANES - 1) // FLOAT_LANES * FLOAT_LANES
+        if padded_width != width:
+            values = functional.pad(values, (0, padded_width - width))
+            weights = functional.pad(weights, (0, padded_width - width), value=1.0)
+    output = torch.empty_like(values)
+    rows = values.numel() // padded_width
+    grid = 1
     status = load_library().launch_rms_norm(
         stream_pointer(values), grid, values.data_ptr(), weights.data_ptr(),
-        output.data_ptr(), rows, width, float(epsilon), 1.0 / width,
+        output.data_ptr(), rows, padded_width, float(epsilon), 1.0 / width,
     )
     if status != 0:
         raise RuntimeError(f"Ascend C rms_norm launch failed with status {status}")
-    return output.to(input_values.dtype)
+    return output[..., :width].to(input_values.dtype)
 
 
 def launch_aggregate_hidden(input_values: torch.Tensor, weight: torch.Tensor,

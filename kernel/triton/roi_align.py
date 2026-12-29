@@ -1,17 +1,86 @@
-"""Triton-Ascend composite route for ``roi_align``."""
+"""Native Triton implementation for ``roi_align``."""
 
 from __future__ import annotations
 
-from typing import Any
+import torch
 
-from ._composite import run_reference
+from ._roi_align import roi_align_kernel, triton
 
 
-def roi_align(*args: Any, **kwargs: Any) -> Any:
-    """Execute the NPU contract through the Triton backend route."""
-    from ..torch.roi_align import roi_align as reference
+def roi_align(
+    x: torch.Tensor,
+    boxes: torch.Tensor,
+    output_height: int,
+    output_width: int,
+    spatial_scale: float,
+    sampling_ratio: int = -1,
+    aligned: bool = False,
+) -> torch.Tensor:
+    """Perform bilinear ROIAlign with one Triton program per output element."""
 
-    return run_reference(reference, args, kwargs)
+    if x.device.type != "npu":
+        raise RuntimeError("Triton-Ascend roi_align requires an Ascend NPU")
+    if triton is None:
+        raise RuntimeError("Triton-Ascend requires triton and triton.language")
+    if x.ndim != 4 or boxes.ndim != 2 or boxes.shape[1] != 5:
+        raise ValueError("x must be [B, C, H, W] and boxes must be [N, 5]")
+    batch, channels, height, width = x.shape
+    num_rois = boxes.shape[0]
+    if min(batch, channels, height, width, num_rois) <= 0:
+        raise ValueError("ROIAlign dimensions must be positive")
+    if output_height <= 0 or output_width <= 0:
+        raise ValueError("output dimensions must be positive")
+    if sampling_ratio < -1 or sampling_ratio > 64:
+        raise ValueError("sampling_ratio must be -1, 0, or an integer in [1, 64]")
+    if x.dtype not in (torch.float16, torch.bfloat16, torch.float32):
+        raise ValueError("roi_align supports float16, bfloat16 and float32")
+    if boxes.dtype not in (torch.float16, torch.bfloat16, torch.float32):
+        raise ValueError("boxes must use a floating dtype")
+    if not x.is_floating_point() or not torch.isfinite(torch.tensor(float(spatial_scale))):
+        raise ValueError("spatial_scale must be finite")
+    output = torch.empty(
+        (num_rois, channels, output_height, output_width),
+        dtype=x.dtype,
+        device=x.device,
+    )
+    # Auto sampling is intentionally bounded. The benchmark generators keep ROI
+    # dimensions small, and rejecting pathological boxes avoids unbounded static
+    # loop expansion during Triton compilation.
+    if sampling_ratio <= 0:
+        roi_widths = (boxes[:, 3] - boxes[:, 1]) * spatial_scale
+        roi_heights = (boxes[:, 4] - boxes[:, 2]) * spatial_scale
+        if not aligned:
+            roi_widths = roi_widths.clamp_min(1.0)
+            roi_heights = roi_heights.clamp_min(1.0)
+        max_grid = int(
+            torch.maximum(
+                torch.ceil(roi_widths / output_width),
+                torch.ceil(roi_heights / output_height),
+            )
+            .clamp_min(1)
+            .amax()
+            .item()
+        )
+        if max_grid > 64:
+            raise ValueError("automatic sampling grid exceeds the limit of 64")
+    else:
+        max_grid = sampling_ratio
+    roi_align_kernel[(output.numel(),)](
+        x.contiguous(),
+        boxes.contiguous(),
+        output,
+        output.numel(),
+        channels,
+        height,
+        width,
+        output_height,
+        output_width,
+        float(spatial_scale),
+        sampling_ratio,
+        ALIGNED=bool(aligned),
+        MAX_GRID=max_grid,
+    )
+    return output
 
 
 __all__ = ["roi_align"]

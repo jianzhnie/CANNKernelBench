@@ -2,6 +2,7 @@
 
 from ._runtime import (
     TRITON_BLOCK_SIZE,
+    _native_rotary_pos_emb,
     rotary_kernel,
     torch,
     triton,
@@ -34,6 +35,11 @@ def apply_rotary_pos_emb(
     head_count = query.shape[1] if layout else query.shape[2]
     if cos.shape[0] != sequence_length:
         raise ValueError("rotary tables must match the sequence length")
+    native_result = _native_rotary_pos_emb(
+        query, key, cos, sin, layout, rotaryMode
+    )
+    if native_result is not None:
+        return native_result
     query_values = query.contiguous()
     key_values = key.contiguous()
     query_output = torch.empty_like(query_values)

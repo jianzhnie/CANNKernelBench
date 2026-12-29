@@ -1,4 +1,4 @@
-"""torch_npu implementation entry point for ``cross_entropy_loss``."""
+"""Native torch_npu cross-entropy entry point."""
 
 from ._runtime import cross_entropy_loss
 

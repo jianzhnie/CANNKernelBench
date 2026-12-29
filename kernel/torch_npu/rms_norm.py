@@ -1,4 +1,4 @@
-"""torch_npu implementation entry point for ``rms_norm``."""
+"""Native torch_npu RMSNorm entry point."""
 
 from ._runtime import rms_norm
 

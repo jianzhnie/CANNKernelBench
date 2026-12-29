@@ -2,6 +2,7 @@
 
 from ._runtime import (
     MAX_CORE_DIM,
+    _native_cross_entropy_loss,
     cross_entropy_kernel,
     torch,
     triton,
@@ -28,6 +29,9 @@ def cross_entropy_loss(
         raise ValueError("target shape must omit the x class dimension")
     if reduction not in ("none", "mean", "sum"):
         raise ValueError(f"unsupported reduction: {reduction}")
+    native_result = _native_cross_entropy_loss(x, target, reduction, ignore_index)
+    if native_result is not None:
+        return native_result
     canonical = x.movedim(1, -1).contiguous()
     target_values = target.contiguous()
     row_count = target_values.numel()

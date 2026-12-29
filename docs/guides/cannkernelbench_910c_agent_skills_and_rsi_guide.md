@@ -84,7 +84,7 @@ CANNKernelBench/
 ├── build.sh                           # 构建唯一 wheel
 ├── setup.py
 ├── pyproject.toml
-└── env.md                             # 环境清单
+└── docker_env.md                      # 环境清单
 ```
 
 ### 2.3 60 个算子和五级任务
@@ -102,7 +102,7 @@ CANNKernelBench/
 | 位置 | 当前内容 | 风险 | 建议 |
 |---|---|---|---|
 | `README.md` | 使用 `Ascend 910 / AArch64` 的通用标签 | 无法确认是否为 910C 运行证据 | 增加 `Ascend 910C / A3` 的明确环境项 |
-| `env.md` | 硬件写成 `Ascend910 / AArch64` | 910B、910C 和其他型号可能被混用 | 改成真实设备型号、CANN 版本、驱动和固件组合 |
+| `docker_env.md` | 硬件写成 `Ascend910 / AArch64` | 910B、910C 和其他型号可能被混用 | 记录真实设备型号、CANN 版本、驱动和固件组合 |
 | `tools/rsi/create_exp_campaign.py` | 从 `config/hardware_910c.yaml` 读取 `soc` 和 `target_hardware` | 硬件标签由配置统一管理 | 修改硬件时同步更新配置，并重新运行环境检查 |
 | CANNBench 提交参数 | 文档使用 `910c` | 这是平台标签，需要与本地 campaign 一致 | 所有 run 记录保存 `target_hardware=910c` |
 | Profile 结果 | 可能只记录设备编号 | 不足以复现硬件差异 | 同时保存 SoC、CANN、驱动、固件、频率和工具版本 |
@@ -116,7 +116,7 @@ name: ascend910c_a3
 soc: Ascend910C
 target_hardware: 910c
 architecture: A3
-cann_version: 9.1.0
+cann_version: 9.2.1
 python_version: "3.12"
 torch_version: "2.14"
 torch_npu_version: "2.14"
@@ -140,7 +140,7 @@ profiling:
 
 | Skill | 作用 | CANNKernelBench 接入点 | 910C 注意事项 |
 |---|---|---|---|
-| `cann-env-setup` | 初始化 CANN 环境 | `env.md`、Agent 启动脚本 | 固定 CANN 版本和 toolkit 路径 |
+| `cann-env-setup` | 初始化 CANN 环境 | `docker_env.md`、Agent 启动脚本 | 固定 CANN 版本和 toolkit 路径 |
 | `ascendc-env-check` | 检查 NPU 设备和 CANN 环境 | RSI 启动前置检查 | 必须检查设备实际型号，不接受只检查 `npu:0` |
 | `npu-arch` | 设备架构和型号知识 | Tiling、BlockDim、API 选择 | 以设备查询结果为准，不把 950 经验直接套到 910C |
 | `ascendc-docs-search` | API 文档索引和搜索 | 设计阶段查询 API、参数限制和示例 | 通过 `$ASC_DEVKIT_DIR` 或 Skill 入口访问，避免写死文档路径 |
@@ -596,7 +596,7 @@ operator: rms_norm
 level: level2
 target_hardware: 910c
 soc: Ascend910C
-cann_version: 9.1.0
+cann_version: 9.2.1
 backend: ascendc
 reference:
   module: tasks/level2/rms_norm/golden.py

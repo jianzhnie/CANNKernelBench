@@ -51,7 +51,7 @@ Health       PASS
 
 ## 快速开始
 
-环境建议为 Python 3.10 及以上、CANN 9.1.0、Ascend 910、PyTorch 2.14 和 Triton 3.2。完整版本清单见 [`env.md`](env.md)。
+当前验证环境为 Python 3.12、CANN 9.2.1、Ascend 910、PyTorch 2.14 和 Triton-Ascend 3.2.1。容器清单、实测版本和可复现命令见 [`docker_env.md`](docker_env.md)。文档同时保留用户提供的目标版本与容器探测结果，二者有差异时以探测结果作为验证证据。
 
 ```bash
 # 1. 查看项目布局并检查任务契约

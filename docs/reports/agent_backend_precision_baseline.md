@@ -1,12 +1,12 @@
 # Agent 后端和精度基线
 
 本文的 CPU/NPU 运行结果是历史快照，记录的测试数量和设备标签不代表当前环境
-状态。重新验证时请使用 `env.md`、`config/hardware_910c.yaml` 和本页的命令，
+状态。重新验证时请使用 [`docker_env.md`](../../docker_env.md)、`config/hardware_910c.yaml` 和本页的命令，
 并保存完整命令输出。
 
 ## 运行环境
 
-验证使用 `env.md` 指定的 `hyper-parallel-cann9.1-env` 容器。
+本节使用历史环境清单中指定的 `hyper-parallel-cann9.1-env` 容器。当前 CANN 9.2.1 结果请看 [`cann92_ascendc_validation.md`](cann92_ascendc_validation.md)。
 
 | 项目 | 结果 |
 | --- | --- |

@@ -428,7 +428,8 @@ void kernel_cummin_f32(GM_ADDR input, GM_ADDR output, GM_ADDR indices,
     auto input_values = reinterpret_cast<__gm__ float *>(input);
     auto output_values = reinterpret_cast<__gm__ float *>(output);
     auto index_values = reinterpret_cast<__gm__ int64_t *>(indices);
-    for (uint32_t row = 0; row < rows; ++row) {
+    for (uint32_t row = AscendC::GetBlockIdx(); row < rows;
+         row += AscendC::GetBlockNum()) {
         uint32_t base = row * width;
         float best = input_values[base];
         int64_t best_index = 0;
@@ -455,7 +456,8 @@ void kernel_cummin_i32(GM_ADDR input, GM_ADDR output, GM_ADDR indices,
     auto input_values = reinterpret_cast<__gm__ int32_t *>(input);
     auto output_values = reinterpret_cast<__gm__ int32_t *>(output);
     auto index_values = reinterpret_cast<__gm__ int64_t *>(indices);
-    for (uint32_t row = 0; row < rows; ++row) {
+    for (uint32_t row = AscendC::GetBlockIdx(); row < rows;
+         row += AscendC::GetBlockNum()) {
         uint32_t base = row * width;
         int32_t best = input_values[base];
         int64_t best_index = 0;
@@ -482,7 +484,8 @@ void kernel_dynamic_quant_f32(GM_ADDR input, GM_ADDR output, GM_ADDR scales,
     auto x = reinterpret_cast<__gm__ float *>(input);
     auto q = reinterpret_cast<__gm__ int8_t *>(output);
     auto s = reinterpret_cast<__gm__ float *>(scales);
-    for (uint32_t row = 0; row < rows; ++row) {
+    for (uint32_t row = AscendC::GetBlockIdx(); row < rows;
+         row += AscendC::GetBlockNum()) {
         uint32_t base = row * width;
         float maximum = 0.0f;
         for (uint32_t col = 0; col < width; ++col) {
@@ -550,7 +553,39 @@ void kernel_rms_norm(GM_ADDR input, GM_ADDR gamma, GM_ADDR output,
     auto input_values = reinterpret_cast<__gm__ float *>(input);
     auto gamma_values = reinterpret_cast<__gm__ float *>(gamma);
     auto output_values = reinterpret_cast<__gm__ float *>(output);
-    for (uint32_t row = 0; row < rows; ++row) {
+    if (width <= kernel::kVectorWidth) {
+        AscendC::TPipe pipe;
+        auto input_tensor = kernel::float_tensor(input);
+        auto gamma_tensor = kernel::float_tensor(gamma);
+        auto output_tensor = kernel::float_tensor(output);
+        auto values = kernel::vector_buffer(0);
+        auto squares = kernel::vector_buffer(1);
+        auto sum_value = kernel::vector_buffer(2);
+        auto reduce_tmp = kernel::vector_buffer(3);
+        auto gamma_buffer = kernel::vector_buffer(4);
+        DataCopy(gamma_buffer, gamma_tensor[0], width);
+        AscendC::PipeBarrier<PIPE_ALL>();
+        for (uint32_t row = AscendC::GetBlockIdx(); row < rows;
+             row += AscendC::GetBlockNum()) {
+            uint32_t offset = row * width;
+            DataCopy(values, input_tensor[offset], width);
+            AscendC::PipeBarrier<PIPE_ALL>();
+            Mul(squares, values, values, width);
+            AscendC::PipeBarrier<PIPE_V>();
+            ReduceSum(sum_value, squares, reduce_tmp, static_cast<int32_t>(width));
+            AscendC::PipeBarrier<PIPE_ALL>();
+            float inverse = 1.0f / sqrt(sum_value.GetValue(0) * inverse_width + epsilon);
+            Muls(values, values, inverse, width);
+            AscendC::PipeBarrier<PIPE_V>();
+            Mul(values, values, gamma_buffer, width);
+            AscendC::PipeBarrier<PIPE_ALL>();
+            DataCopy(output_tensor[offset], values, width);
+            AscendC::PipeBarrier<PIPE_ALL>();
+        }
+        return;
+    }
+    for (uint32_t row = AscendC::GetBlockIdx(); row < rows;
+         row += AscendC::GetBlockNum()) {
         uint32_t base = row * width;
         float sum = 0.0f;
         for (uint32_t column = 0; column < width; ++column) {
@@ -628,8 +663,11 @@ void kernel_aggregate_hidden_grad(GM_ADDR grad_output, GM_ADDR input,
     auto gi = reinterpret_cast<__gm__ float *>(grad_input);
     auto gw = reinterpret_cast<__gm__ float *>(grad_weight);
     auto mk = reinterpret_cast<__gm__ uint8_t *>(mask);
-    for (uint32_t h = 0; h < hidden; ++h) {
-        for (uint32_t k = 0; k < 3; ++k) {
+    const uint32_t block = AscendC::GetBlockIdx();
+    const uint32_t blocks = AscendC::GetBlockNum();
+    for (uint32_t linear = block; linear < hidden * 3; linear += blocks) {
+        uint32_t h = linear % hidden;
+        uint32_t k = linear / hidden;
             float sum = 0.0f;
             for (uint32_t t = k; t < sequence; ++t) {
                 for (uint32_t b = 0; b < batch; ++b) {
@@ -642,12 +680,14 @@ void kernel_aggregate_hidden_grad(GM_ADDR grad_output, GM_ADDR input,
             // The forward window is stored in reverse temporal order.  The
             // k-th backward offset therefore writes to weight[2-k].
             gw[(2 - k) * hidden + h] = sum;
-        }
     }
-    for (uint32_t t = 0; t < sequence; ++t) {
-        for (uint32_t b = 0; b < batch; ++b) {
-            for (uint32_t h = 0; h < hidden; ++h) {
-                uint32_t output_index = (t * batch + b) * hidden + h;
+    uint32_t total = sequence * batch * hidden;
+    for (uint32_t linear = block; linear < total; linear += blocks) {
+                uint32_t h = linear % hidden;
+                uint32_t token = linear / hidden;
+                uint32_t t = token / batch;
+                uint32_t b = token % batch;
+                uint32_t output_index = linear;
                 float value = (mask == nullptr || mk[b * sequence + t])
                     ? go[output_index] * wt[2 * hidden + h] : 0.0f;
                 if (t + 1 < sequence &&
@@ -659,8 +699,6 @@ void kernel_aggregate_hidden_grad(GM_ADDR grad_output, GM_ADDR input,
                     value += go[((t + 2) * batch + b) * hidden + h] * wt[h];
                 }
                 gi[(t * batch + b) * hidden + h] = value;
-            }
-        }
     }
 }
 
@@ -753,7 +791,8 @@ void kernel_categorical_embedding_bag(GM_ADDR indices, GM_ADDR table,
     auto b = reinterpret_cast<__gm__ float *>(bias);
     auto out = reinterpret_cast<__gm__ float *>(output);
     uint32_t total = batch * features * dim;
-    for (uint32_t index = 0; index < total; ++index) {
+    for (uint32_t index = AscendC::GetBlockIdx(); index < total;
+         index += AscendC::GetBlockNum()) {
         uint32_t d = index % dim;
         uint32_t feature = (index / dim) % features;
         uint32_t batch_id = index / (dim * features);
@@ -790,7 +829,8 @@ void kernel_grid_sampler_nearest(GM_ADDR input, GM_ADDR indices, GM_ADDR output,
     auto ids = reinterpret_cast<__gm__ int32_t *>(indices);
     auto y = reinterpret_cast<__gm__ float *>(output);
     uint32_t total = batch * channels * out_d * out_h * out_w;
-    for (uint32_t index = 0; index < total; ++index) {
+    for (uint32_t index = AscendC::GetBlockIdx(); index < total;
+         index += AscendC::GetBlockNum()) {
         uint32_t ow = index % out_w;
         uint32_t oh = (index / out_w) % out_h;
         uint32_t od = (index / (out_w * out_h)) % out_d;
@@ -930,7 +970,8 @@ void kernel_moe_reroute_f32(GM_ADDR tokens, GM_ADDR indices, GM_ADDR output,
     auto idx = reinterpret_cast<__gm__ int32_t *>(indices);
     auto dst = reinterpret_cast<__gm__ float *>(output);
     uint32_t total = token_count * hidden;
-    for (uint32_t i = 0; i < total; ++i) {
+    for (uint32_t i = AscendC::GetBlockIdx(); i < total;
+         i += AscendC::GetBlockNum()) {
         uint32_t d = i % hidden;
         uint32_t row = i / hidden;
         dst[i] = src[(uint32_t)idx[row] * hidden + d];
@@ -955,7 +996,8 @@ void kernel_conv2d(GM_ADDR input, GM_ADDR filter, GM_ADDR bias, GM_ADDR output,
     auto b = reinterpret_cast<__gm__ float *>(bias);
     auto y = reinterpret_cast<__gm__ float *>(output);
     uint32_t total = batch * out_channels * out_h * out_w;
-    for (uint32_t index = 0; index < total; ++index) {
+    for (uint32_t index = AscendC::GetBlockIdx(); index < total;
+         index += AscendC::GetBlockNum()) {
         uint32_t ow = index % out_w;
         uint32_t oh = (index / out_w) % out_h;
         uint32_t oc = (index / (out_w * out_h)) % out_channels;
@@ -999,7 +1041,8 @@ void kernel_depthwise_conv2d(GM_ADDR input, GM_ADDR filter, GM_ADDR bias,
     auto x = reinterpret_cast<__gm__ float *>(input); auto w = reinterpret_cast<__gm__ float *>(filter);
     auto b = reinterpret_cast<__gm__ float *>(bias); auto y = reinterpret_cast<__gm__ float *>(output);
     uint32_t total = batch * channels * out_h * out_w;
-    for (uint32_t index = 0; index < total; ++index) {
+    for (uint32_t index = AscendC::GetBlockIdx(); index < total;
+         index += AscendC::GetBlockNum()) {
         uint32_t ow=index%out_w, oh=(index/out_w)%out_h, c=(index/(out_w*out_h))%channels, n=index/(out_w*out_h*channels);
         float sum=b[c];
         for (uint32_t kh=0; kh<kernel_h; ++kh) { int32_t ih=(int32_t)(oh*stride_h+kh*dilation_h)-pad_top; if(ih<0||(uint32_t)ih>=in_h) continue;
@@ -1284,7 +1327,8 @@ void kernel_image_resize_norm_f32(GM_ADDR input, GM_ADDR mean, GM_ADDR stdev,
     auto y = reinterpret_cast<__gm__ float *>(output);
     float fh = in_h, fw = in_w, foh = out_h, fow = out_w;
     int32_t total = batch * channels * out_h * out_w;
-    for (int32_t index = 0; index < total; ++index) {
+    for (int32_t index = AscendC::GetBlockIdx(); index < total;
+         index += AscendC::GetBlockNum()) {
         int32_t ow = index % out_w;
         int32_t oh = (index / out_w) % out_h;
         int32_t c = (index / (out_w * out_h)) % channels;
@@ -1344,7 +1388,8 @@ void kernel_add_rms_quant(GM_ADDR x1, GM_ADDR x2, GM_ADDR gamma,
     auto q = reinterpret_cast<__gm__ int8_t *>(y);
     auto xo = reinterpret_cast<__gm__ float *>(xout);
     auto so = reinterpret_cast<__gm__ float *>(scales);
-    for (int32_t row = 0; row < rows; ++row) {
+    for (int32_t row = AscendC::GetBlockIdx(); row < rows;
+         row += AscendC::GetBlockNum()) {
         float sum = 0.0f;
         for (int32_t j = 0; j < width; ++j) {
             float value = a[row * width + j] + b[row * width + j];
@@ -1392,7 +1437,8 @@ void kernel_dequant_swiglu(GM_ADDR input, GM_ADDR weight_scale,
     auto y = reinterpret_cast<__gm__ int8_t *>(output);
     auto so = reinterpret_cast<__gm__ float *>(scales);
     int32_t half = width / 2;
-    for (int32_t row = 0; row < rows; ++row) {
+    for (int32_t row = AscendC::GetBlockIdx(); row < rows;
+         row += AscendC::GetBlockNum()) {
         float max_abs = 0.0f;
         for (int32_t j = 0; j < half; ++j) {
             float left = input_int32 ? (float)xi[row * width + j] * ws[j] * as[row]
@@ -1444,10 +1490,13 @@ void kernel_grouped_matmul(GM_ADDR input, GM_ADDR weight, GM_ADDR bias,
     auto b = reinterpret_cast<__gm__ float *>(bias);
     auto e = reinterpret_cast<__gm__ int32_t *>(ends);
     auto y = reinterpret_cast<__gm__ float *>(output);
-    int32_t start = 0;
-    for (int32_t group = 0; group < experts; ++group) {
+    for (int32_t row = AscendC::GetBlockIdx(); row < rows;
+         row += AscendC::GetBlockNum()) {
+        int32_t group = 0;
+        while (group < experts && row >= e[group]) ++group;
+        if (group >= experts) continue;
         int32_t end = e[group];
-        for (int32_t row = start; row < end; ++row) {
+        {
             for (int32_t col = 0; col < n; ++col) {
                 float sum = has_bias ? b[group * n + col] : 0.0f;
                 for (int32_t j = 0; j < k; ++j) {
@@ -1458,7 +1507,6 @@ void kernel_grouped_matmul(GM_ADDR input, GM_ADDR weight, GM_ADDR bias,
                 y[row * n + col] = sum;
             }
         }
-        start = end;
     }
 }
 
@@ -1485,7 +1533,8 @@ void kernel_quant_matmul(GM_ADDR x1, GM_ADDR x2, GM_ADDR scale, GM_ADDR offset,
     auto out = reinterpret_cast<__gm__ float *>(output);
     auto bi = reinterpret_cast<__gm__ int32_t *>(bias);
     auto bf = reinterpret_cast<__gm__ float *>(bias);
-    for (int32_t row = 0; row < rows; ++row) {
+    for (int32_t row = AscendC::GetBlockIdx(); row < rows;
+         row += AscendC::GetBlockNum()) {
         for (int32_t col = 0; col < n; ++col) {
             int32_t acc = 0;
             for (int32_t j = 0; j < k; ++j)
@@ -1523,7 +1572,8 @@ void kernel_weight_quant_matmul(GM_ADDR input, GM_ADDR weight,
     auto off = reinterpret_cast<__gm__ float *>(offset);
     auto bi = reinterpret_cast<__gm__ float *>(bias);
     auto y = reinterpret_cast<__gm__ float *>(output);
-    for (int32_t row = 0; row < rows; ++row) {
+    for (int32_t row = AscendC::GetBlockIdx(); row < rows;
+         row += AscendC::GetBlockNum()) {
         for (int32_t col = 0; col < n; ++col) {
             float sum = 0.0f;
             for (int32_t j = 0; j < k; ++j) {
@@ -1556,7 +1606,8 @@ void kernel_q4_matmul(GM_ADDR input, GM_ADDR qweight, GM_ADDR scales,
     auto sc = reinterpret_cast<__gm__ float *>(scales);
     auto y = reinterpret_cast<__gm__ float *>(output);
     int32_t blocks = in_features / 32;
-    for (int32_t row = 0; row < rows; ++row) {
+    for (int32_t row = AscendC::GetBlockIdx(); row < rows;
+         row += AscendC::GetBlockNum()) {
         for (int32_t out = 0; out < out_features; ++out) {
             float sum = 0.0f;
             for (int32_t j = 0; j < in_features; ++j) {
@@ -1586,7 +1637,8 @@ void kernel_mhc_sinkhorn(GM_ADDR input, GM_ADDR output, int32_t batch,
     if ASCEND_IS_AIC { return; }
     auto x = reinterpret_cast<__gm__ float *>(input);
     auto y = reinterpret_cast<__gm__ float *>(output);
-    for (int32_t b = 0; b < batch; ++b) {
+    for (int32_t b = AscendC::GetBlockIdx(); b < batch;
+         b += AscendC::GetBlockNum()) {
         float max_value = x[b * width * width];
         for (int32_t i = 0; i < width * width; ++i)
             if (x[b * width * width + i] > max_value) max_value = x[b * width * width + i];
@@ -1633,7 +1685,8 @@ void kernel_moe_gating(GM_ADDR input, GM_ADDR values, GM_ADDR indices,
     auto ids = reinterpret_cast<__gm__ int32_t *>(indices);
     auto rid = reinterpret_cast<__gm__ int32_t *>(row_indices);
     auto fin = reinterpret_cast<__gm__ uint8_t *>(finished);
-    for (int32_t row = 0; row < rows; ++row) {
+    for (int32_t row = AscendC::GetBlockIdx(); row < rows;
+         row += AscendC::GetBlockNum()) {
         bool finished_row = has_finished && fin[row];
         for (int32_t rank = 0; rank < k; ++rank) {
             int32_t best = -1;
@@ -1824,7 +1877,11 @@ void kernel_attention_residual(GM_ADDR v_stack, GM_ADDR x, GM_ADDR weight,
     auto w = reinterpret_cast<__gm__ float *>(weight);
     auto g = reinterpret_cast<__gm__ float *>(gamma);
     auto y = reinterpret_cast<__gm__ float *>(output);
-    for (int32_t b = 0; b < batch; ++b) for (int32_t t = 0; t < tokens; ++t) {
+    int32_t query_count = batch * tokens;
+    for (int32_t linear = AscendC::GetBlockIdx(); linear < query_count;
+         linear += AscendC::GetBlockNum()) {
+        int32_t b = linear / tokens;
+        int32_t t = linear - b * tokens;
         float max_score = -3.402823466e+38f;
         for (int32_t block = 0; block < blocks; ++block) {
             int32_t base = ((block * batch + b) * tokens + t) * hidden;
@@ -1881,7 +1938,8 @@ void kernel_roi_align(GM_ADDR input, GM_ADDR boxes, GM_ADDR output,
     auto x = reinterpret_cast<__gm__ float *>(input);
     auto r = reinterpret_cast<__gm__ float *>(boxes);
     auto y = reinterpret_cast<__gm__ float *>(output);
-    for (int32_t roi = 0; roi < rois; ++roi) {
+    for (int32_t roi = AscendC::GetBlockIdx(); roi < rois;
+         roi += AscendC::GetBlockNum()) {
         int32_t batch_index = (int32_t)r[roi * 5];
         float offset = aligned ? 0.5f : 0.0f;
         float start_w = r[roi * 5 + 1] * spatial_scale - offset;
@@ -1933,7 +1991,8 @@ void kernel_embedding_hash(GM_ADDR table_keys, GM_ADDR table_values,
     auto kq = reinterpret_cast<__gm__ int64_t *>(keys);
     auto out = reinterpret_cast<__gm__ float *>(values);
     auto fl = reinterpret_cast<__gm__ int32_t *>(flags);
-    for (int32_t i = 0; i < count; ++i) {
+    for (int32_t i = AscendC::GetBlockIdx(); i < count;
+         i += AscendC::GetBlockNum()) {
         int64_t key = kq[i];
         if (filter_flag && key == filter_key) { fl[i] = 0; for (int32_t j = 0; j < dimension; ++j) out[i * dimension + j] = 0.0f; continue; }
         int64_t slot = key % bucket_size; if (slot < 0) slot += bucket_size;
@@ -1973,7 +2032,8 @@ void kernel_embedding_hash_safe(GM_ADDR table_values, GM_ADDR slots,
     int32_t bucket_size, int32_t dimension, int32_t count) {
     if ASCEND_IS_AIC { return; }
     auto tv = reinterpret_cast<__gm__ float *>(table_values); auto sl = reinterpret_cast<__gm__ int32_t *>(slots); auto sd = reinterpret_cast<__gm__ uint32_t *>(seeds); auto qf = reinterpret_cast<__gm__ int32_t *>(query_flags); auto out = reinterpret_cast<__gm__ float *>(values); auto fl = reinterpret_cast<__gm__ int32_t *>(flags);
-    for (int32_t i = 0; i < count; ++i) { int32_t state = qf[i]; fl[i] = state == 3 ? 2 : state; if (state == 0) { for (int32_t j = 0; j < dimension; ++j) out[i * dimension + j] = 0.0f; continue; } if (state == 3 && sl[i] >= 0) { for (int32_t j = 0; j < dimension; ++j) out[i * dimension + j] = tv[sl[i] * dimension + j]; continue; } uint32_t seed = sd[i]; for (int32_t j = 0; j < dimension; ++j) { uint32_t h = seed ^ (uint32_t)((uint64_t)j * 2654435769ULL); int32_t hv = h & 2047U; out[i * dimension + j] = hv * 0.0009765625f - 1.0f; } }
+    for (int32_t i = AscendC::GetBlockIdx(); i < count;
+         i += AscendC::GetBlockNum()) { int32_t state = qf[i]; fl[i] = state == 3 ? 2 : state; if (state == 0) { for (int32_t j = 0; j < dimension; ++j) out[i * dimension + j] = 0.0f; continue; } if (state == 3 && sl[i] >= 0) { for (int32_t j = 0; j < dimension; ++j) out[i * dimension + j] = tv[sl[i] * dimension + j]; continue; } uint32_t seed = sd[i]; for (int32_t j = 0; j < dimension; ++j) { uint32_t h = seed ^ (uint32_t)((uint64_t)j * 2654435769ULL); int32_t hv = h & 2047U; out[i * dimension + j] = hv * 0.0009765625f - 1.0f; } }
 }
 
 extern "C" int launch_embedding_hash_safe(void* stream, uint32_t grid,
@@ -1994,7 +2054,11 @@ void kernel_mhc_post_grad(GM_ADDR grad_output, GM_ADDR x, GM_ADDR h_res,
     auto dy = reinterpret_cast<__gm__ float *>(grad_output); auto xv = reinterpret_cast<__gm__ float *>(x);
     auto hr = reinterpret_cast<__gm__ float *>(h_res); auto ho = reinterpret_cast<__gm__ float *>(h_out); auto hp = reinterpret_cast<__gm__ float *>(h_post);
     auto gx = reinterpret_cast<__gm__ float *>(grad_x); auto ghr = reinterpret_cast<__gm__ float *>(grad_h_res); auto gho = reinterpret_cast<__gm__ float *>(grad_h_out); auto ghp = reinterpret_cast<__gm__ float *>(grad_h_post);
-    for (int32_t b = 0; b < batches; ++b) for (int32_t s = 0; s < sequence; ++s) {
+    int32_t token_count = batches * sequence;
+    for (int32_t token = AscendC::GetBlockIdx(); token < token_count;
+         token += AscendC::GetBlockNum()) {
+        int32_t b = token / sequence;
+        int32_t s = token - b * sequence;
         int64_t token_base = (int64_t)b * sequence + s;
         int64_t base = token_base * streams * hidden;
         for (int32_t i = 0; i < streams; ++i) for (int32_t j = 0; j < hidden; ++j) {
@@ -2032,7 +2096,13 @@ void kernel_gqa(GM_ADDR query, GM_ADDR key, GM_ADDR value, GM_ADDR output,
     if ASCEND_IS_AIC { return; }
     auto q = reinterpret_cast<__gm__ float *>(query); auto k = reinterpret_cast<__gm__ float *>(key); auto v = reinterpret_cast<__gm__ float *>(value); auto y = reinterpret_cast<__gm__ float *>(output);
     int32_t repeat = nq / nkv;
-    for (int32_t b = 0; b < batch; ++b) for (int32_t t = 0; t < sq; ++t) for (int32_t h = 0; h < nq; ++h) {
+    int32_t query_count = batch * sq * nq;
+    for (int32_t linear = AscendC::GetBlockIdx(); linear < query_count;
+         linear += AscendC::GetBlockNum()) {
+        int32_t h = linear % nq;
+        int32_t token = linear / nq;
+        int32_t b = token / sq;
+        int32_t t = token - b * sq;
         int32_t kh = h / repeat; float max_score = -3.402823466e+38f;
         for (int32_t u = 0; u < sk; ++u) {
             if (causal && u > t + sk - sq) continue;
@@ -2060,7 +2130,11 @@ void kernel_selective_scan(GM_ADDR u, GM_ADDR delta, GM_ADDR amat,
     int32_t batch, int32_t length, int32_t dim, int32_t states) {
     if ASCEND_IS_AIC { return; }
     auto uv = reinterpret_cast<__gm__ float *>(u); auto dv = reinterpret_cast<__gm__ float *>(delta); auto av = reinterpret_cast<__gm__ float *>(amat); auto bv = reinterpret_cast<__gm__ float *>(bmat); auto cv = reinterpret_cast<__gm__ float *>(cmat); auto ds = reinterpret_cast<__gm__ float *>(dskip); auto zv = reinterpret_cast<__gm__ float *>(z); auto y = reinterpret_cast<__gm__ float *>(output);
-    for (int32_t b = 0; b < batch; ++b) for (int32_t d = 0; d < dim; ++d) {
+    int32_t stream_count = batch * dim;
+    for (int32_t linear = AscendC::GetBlockIdx(); linear < stream_count;
+         linear += AscendC::GetBlockNum()) {
+        int32_t b = linear / dim;
+        int32_t d = linear - b * dim;
         float state[256]; for (int32_t n = 0; n < states; ++n) state[n] = 0.0f;
         for (int32_t t = 0; t < length; ++t) {
             float input = uv[(b * length + t) * dim + d];
@@ -2093,7 +2167,8 @@ void kernel_lstm(GM_ADDR input, GM_ADDR wih, GM_ADDR whh, GM_ADDR bih,
     if ASCEND_IS_AIC { return; }
     auto x = reinterpret_cast<__gm__ float *>(input); auto wi = reinterpret_cast<__gm__ float *>(wih); auto wh = reinterpret_cast<__gm__ float *>(whh); auto bi = reinterpret_cast<__gm__ float *>(bih); auto bh = reinterpret_cast<__gm__ float *>(bhh); auto ho = reinterpret_cast<__gm__ float *>(h0); auto co = reinterpret_cast<__gm__ float *>(c0); auto y = reinterpret_cast<__gm__ float *>(output); auto hout = reinterpret_cast<__gm__ float *>(hn); auto cout = reinterpret_cast<__gm__ float *>(cn);
     float hstate[256], cstate[256], gates[1024];
-    for (int32_t b = 0; b < batch; ++b) {
+    for (int32_t b = AscendC::GetBlockIdx(); b < batch;
+         b += AscendC::GetBlockNum()) {
         for (int32_t j = 0; j < hidden; ++j) { hstate[j] = ho ? ho[b * hidden + j] : 0.0f; cstate[j] = co ? co[b * hidden + j] : 0.0f; }
         for (int32_t t = 0; t < sequence; ++t) {
             int32_t xt = batch_first ? (b * sequence + t) * input_size : (t * batch + b) * input_size;
@@ -2120,8 +2195,42 @@ void kernel_grouped_swiglu_quant(GM_ADDR input, GM_ADDR weight,
     GM_ADDR output_scale, int32_t rows, int32_t k, int32_t experts, int32_t n) {
     if ASCEND_IS_AIC { return; }
     auto x = reinterpret_cast<__gm__ int8_t *>(input); auto w = reinterpret_cast<__gm__ int8_t *>(weight); auto ws = reinterpret_cast<__gm__ float *>(weight_scale); auto xs = reinterpret_cast<__gm__ float *>(x_scale); auto e = reinterpret_cast<__gm__ int32_t *>(ends); auto y = reinterpret_cast<__gm__ int8_t *>(output); auto ys = reinterpret_cast<__gm__ float *>(output_scale);
-    int32_t start = 0, half = n / 2;
-    for (int32_t g = 0; g < experts; ++g) { int32_t end = e[g]; for (int32_t row = start; row < end; ++row) { float max_abs = 0.0f; for (int32_t j = 0; j < half; ++j) { float left = 0.0f, right = 0.0f; for (int32_t q = 0; q < k; ++q) { left += (float)x[row * k + q] * (float)w[(g * k + q) * n + j]; right += (float)x[row * k + q] * (float)w[(g * k + q) * n + half + j]; } left *= xs[row] * ws[g * n + j]; right *= xs[row] * ws[g * n + half + j]; float value = kernel_silu(left) * right; float av = value < 0.0f ? -value : value; if (av > max_abs) max_abs = av; } float scale = max_abs / 127.0f; if (scale < 1.17549435e-38f) scale = 1.17549435e-38f; ys[row] = scale; for (int32_t j = 0; j < half; ++j) { float left = 0.0f, right = 0.0f; for (int32_t q = 0; q < k; ++q) { left += (float)x[row * k + q] * (float)w[(g * k + q) * n + j]; right += (float)x[row * k + q] * (float)w[(g * k + q) * n + half + j]; } left *= xs[row] * ws[g * n + j]; right *= xs[row] * ws[g * n + half + j]; int32_t iv = kernel_round_i32(kernel_silu(left) * right / scale); if (iv > 127) iv = 127; if (iv < -128) iv = -128; y[row * half + j] = (int8_t)iv; } } start = end; }
+    int32_t half = n / 2;
+    for (int32_t row = AscendC::GetBlockIdx(); row < rows;
+         row += AscendC::GetBlockNum()) {
+        int32_t g = 0;
+        while (g < experts && row >= e[g]) ++g;
+        if (g >= experts) continue;
+        float max_abs = 0.0f;
+        for (int32_t j = 0; j < half; ++j) {
+            float left = 0.0f, right = 0.0f;
+            for (int32_t q = 0; q < k; ++q) {
+                left += (float)x[row * k + q] * (float)w[(g * k + q) * n + j];
+                right += (float)x[row * k + q] * (float)w[(g * k + q) * n + half + j];
+            }
+            left *= xs[row] * ws[g * n + j];
+            right *= xs[row] * ws[g * n + half + j];
+            float value = kernel_silu(left) * right;
+            float av = value < 0.0f ? -value : value;
+            if (av > max_abs) max_abs = av;
+        }
+        float scale = max_abs / 127.0f;
+        if (scale < 1.17549435e-38f) scale = 1.17549435e-38f;
+        ys[row] = scale;
+        for (int32_t j = 0; j < half; ++j) {
+            float left = 0.0f, right = 0.0f;
+            for (int32_t q = 0; q < k; ++q) {
+                left += (float)x[row * k + q] * (float)w[(g * k + q) * n + j];
+                right += (float)x[row * k + q] * (float)w[(g * k + q) * n + half + j];
+            }
+            left *= xs[row] * ws[g * n + j];
+            right *= xs[row] * ws[g * n + half + j];
+            int32_t iv = kernel_round_i32(kernel_silu(left) * right / scale);
+            if (iv > 127) iv = 127;
+            if (iv < -128) iv = -128;
+            y[row * half + j] = (int8_t)iv;
+        }
+    }
 }
 
 extern "C" int launch_grouped_swiglu_quant(void* stream, uint32_t grid,
@@ -2138,7 +2247,18 @@ void kernel_fft_conv(GM_ADDR input, GM_ADDR filter, GM_ADDR bias,
     GM_ADDR output, int32_t batch, int32_t channels, int32_t length) {
     if ASCEND_IS_AIC { return; }
     auto x = reinterpret_cast<__gm__ float *>(input); auto k = reinterpret_cast<__gm__ float *>(filter); auto b = reinterpret_cast<__gm__ float *>(bias); auto y = reinterpret_cast<__gm__ float *>(output);
-    for (int32_t n = 0; n < batch; ++n) for (int32_t c = 0; c < channels; ++c) for (int32_t t = 0; t < length; ++t) { float sum = 0.0f; for (int32_t j = 0; j <= t; ++j) sum += x[(n * channels + c) * length + j] * k[c * length + t - j]; y[(n * channels + c) * length + t] = sum + x[(n * channels + c) * length + t] * b[c]; }
+    int32_t total = batch * channels * length;
+    for (int32_t linear = AscendC::GetBlockIdx(); linear < total;
+         linear += AscendC::GetBlockNum()) {
+        int32_t t = linear % length;
+        int32_t packed = linear / length;
+        int32_t c = packed % channels;
+        int32_t n = packed / channels;
+        float sum = 0.0f;
+        for (int32_t j = 0; j <= t; ++j)
+            sum += x[(n * channels + c) * length + j] * k[c * length + t - j];
+        y[(n * channels + c) * length + t] = sum + x[(n * channels + c) * length + t] * b[c];
+    }
 }
 
 extern "C" int launch_fft_conv(void* stream, uint32_t grid, uint8_t* input,
@@ -2166,7 +2286,11 @@ void kernel_kimi_delta(GM_ADDR q, GM_ADDR k, GM_ADDR v, GM_ADDR g,
     auto sv = reinterpret_cast<__gm__ float *>(initial_state);
     auto yv = reinterpret_cast<__gm__ float *>(y);
     auto ov = reinterpret_cast<__gm__ float *>(final_state);
-    for (int32_t b = 0; b < batch; ++b) for (int32_t h = 0; h < heads; ++h) {
+    int32_t stream_count = batch * heads;
+    for (int32_t linear = AscendC::GetBlockIdx(); linear < stream_count;
+         linear += AscendC::GetBlockNum()) {
+        int32_t b = linear / heads;
+        int32_t h = linear - b * heads;
         int64_t state_base = ((int64_t)b * heads + h) * dk * dv;
         for (int32_t i = 0; i < dk * dv; ++i) ov[state_base + i] = sv[state_base + i];
         for (int32_t t = 0; t < length; ++t) {
@@ -2263,7 +2387,13 @@ void kernel_sparse_attention(GM_ADDR query, GM_ADDR key, GM_ADDR value,
     auto q = reinterpret_cast<__gm__ float *>(query); auto k = reinterpret_cast<__gm__ float *>(key);
     auto v = reinterpret_cast<__gm__ float *>(value); auto ids = reinterpret_cast<__gm__ int32_t *>(indices);
     auto y = reinterpret_cast<__gm__ float *>(output); int32_t group = nq / nkv;
-    for (int32_t b = 0; b < batch; ++b) for (int32_t h = 0; h < nq; ++h) for (int32_t t = 0; t < sq; ++t) {
+    int32_t query_count = batch * nq * sq;
+    for (int32_t linear = AscendC::GetBlockIdx(); linear < query_count;
+         linear += AscendC::GetBlockNum()) {
+        int32_t t = linear % sq;
+        int32_t packed = linear / sq;
+        int32_t h = packed % nq;
+        int32_t b = packed / nq;
         int32_t kh = h / group; int32_t id_base = ((b * nkv + kh) * sq + t) * topk;
         float max_score = -3.402823466e+38f; bool any = false;
         for (int32_t r = 0; r < topk; ++r) { int32_t u = ids[id_base + r]; if (causal && u > t + sk - sq) continue; any = true; float score = 0.0f; for (int32_t z = 0; z < dk; ++z) score += q[((b * nq + h) * sq + t) * dk + z] * k[((b * nkv + kh) * sk + u) * dk + z]; score *= scale; if (score > max_score) max_score = score; }
@@ -2290,7 +2420,11 @@ void kernel_compressed_sparse(GM_ADDR query, GM_ADDR compressed, GM_ADDR window,
     auto w = reinterpret_cast<__gm__ float *>(window); auto ids = reinterpret_cast<__gm__ int32_t *>(indices);
     auto sk = reinterpret_cast<__gm__ float *>(sink); auto y = reinterpret_cast<__gm__ float *>(output);
     int32_t start = query_start > 127 ? query_start - 127 : 0;
-    for (int32_t b = 0; b < batch; ++b) for (int32_t t = 0; t < seq; ++t) {
+    int32_t query_count = batch * seq;
+    for (int32_t linear = AscendC::GetBlockIdx(); linear < query_count;
+         linear += AscendC::GetBlockNum()) {
+        int32_t b = linear / seq;
+        int32_t t = linear - b * seq;
         int32_t pos = query_start + t; int32_t ibase = (b * seq + t) * topk;
         for (int32_t h = 0; h < heads; ++h) {
             for (int32_t z = 0; z < dim; ++z) y[((b * seq + t) * heads + h) * dim + z] = 0.0f;
@@ -2327,7 +2461,8 @@ void kernel_engram(GM_ADDR keys, GM_ADDR hidden, GM_ADDR value,
     auto cw = reinterpret_cast<__gm__ float *>(conv_weight); auto st = reinterpret_cast<__gm__ float *>(state);
     auto out = reinterpret_cast<__gm__ float *>(output); auto so = reinterpret_cast<__gm__ float *>(state_out);
     int32_t history = (kernel - 1) * dilation;
-    for (int32_t b = 0; b < batch; ++b) {
+    for (int32_t b = AscendC::GetBlockIdx(); b < batch;
+         b += AscendC::GetBlockNum()) {
         for (int32_t i = 0; i < hc * dim * history; ++i) so[(int64_t)b * hc * dim * history + i] = st[(int64_t)b * hc * dim * history + i];
         for (int32_t t = 0; t < length; ++t) {
             for (int32_t h = 0; h < hc; ++h) {
@@ -2376,7 +2511,8 @@ void kernel_dynamic_mx(GM_ADDR input, GM_ADDR output, GM_ADDR scales,
     int32_t emax = dst_type == 35 ? 15 : (dst_type == 36 ? 8 : (dst_type == 40 ? 2 : 0));
     int32_t mant = dst_type == 35 ? 2 : (dst_type == 36 ? 3 : (dst_type == 40 ? 1 : 2));
     int32_t min_exp = dst_type == 35 ? -13 : (dst_type == 36 ? -6 : 0);
-    for (int32_t row = 0; row < rows; ++row) for (int32_t base = 0; base < width; base += blocksize) {
+    for (int32_t row = AscendC::GetBlockIdx(); row < rows;
+         row += AscendC::GetBlockNum()) for (int32_t base = 0; base < width; base += blocksize) {
         int32_t count = width - base < blocksize ? width - base : blocksize; float amax = 0.0f;
         for (int32_t i = 0; i < count; ++i) { float z = x[row * width + base + i]; float az = z < 0.0f ? -z : z; if (az > amax) amax = az; }
         int32_t block = base / blocksize; float scale = 0.0f; int32_t shared = -127;

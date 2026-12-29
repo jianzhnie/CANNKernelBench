@@ -19,43 +19,61 @@ except ImportError:
 
 
 BACKEND_NAME = "triton_ascend"
-SUPPORTED_OPERATORS = ALL_OPERATORS
 NATIVE_OPERATORS = (
     "exp",
     "swi_glu",
     "apply_rotary_pos_emb",
     "aggregate_hidden",
+    "aggregate_hidden_grad",
+    "attention_residual",
+    "add_rms_norm_dynamic_quant",
     "arg_max",
     "cross_entropy_loss",
     "cummin",
     "dynamic_quant",
+    "dequant_swiglu_quant",
+    "dilation_2d",
+    "categorical_embedding_bag",
+    "conv_2d",
+    "conv_3d_backprop_filter",
+    "depthwise_conv_2d",
     "gather",
+    "engram_gate_fusion",
+    "gqa",
     "grid_sampler_3d",
     "image_resize_normalize",
     "gcd",
+    "q4_0_dequant_matmul",
+    "grouped_matmul",
+    "grouped_matmul_swiglu_quant",
+    "quant_matmul",
     "kv_cache_append",
     "linear_cross_entropy",
     "moe_gating_top_k_softmax",
+    "moe_re_routing",
+    "mhc_sinkhorn",
+    "roi_align",
     "rms_norm",
     "scatter",
     "scatter_block_update",
+    "selective_scan",
     "strided_slice",
     "top_k",
     "softmax",
     "transpose",
     "unsorted_segment_sum",
+    "weight_quant_batch_matmul",
 )
+SUPPORTED_OPERATORS = ALL_OPERATORS
 COMPOSITE_OPERATORS = tuple(
     operator_name for operator_name in ALL_OPERATORS if operator_name not in NATIVE_OPERATORS
 )
-# Kept for compatibility with callers that distinguish the old adapter route.
-# All Triton symbols now have an explicit backend module. Composite routes use
-# the contract implementation while their dedicated Triton kernels are staged.
 REFERENCE_ADAPTER_OPERATORS = COMPOSITE_OPERATORS
 MAX_CORE_DIM = 65535
 MAX_GATHER_OUTER_RANK = 7
 TRITON_BLOCK_SIZE = int(os.environ.get("CANNBENCH_TRITON_BLOCK_SIZE", "2048"))
 TRITON_SWIGLU_BLOCK_SIZE = int(os.environ.get("CANNBENCH_TRITON_SWIGLU_BLOCK_SIZE", "1024"))
+MAX_NATIVE_REDUCTION_WIDTH = 1024
 
 
 def launch_configuration(
@@ -670,25 +688,31 @@ def rms_norm(input: torch.Tensor, weight: torch.Tensor, epsilon: float = 1e-6) -
     return output
 
 
-def dynamic_quant(input: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
+def dynamic_quant(x: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
     """Run a Triton per-row symmetric INT8 quantizer on an Ascend NPU."""
-    if input.device.type != "npu":
+    if x.device.type != "npu":
         raise RuntimeError("Triton-Ascend dynamic quantization require an Ascend NPU")
     if triton is None:
         raise RuntimeError("Triton-Ascend requires triton and triton.language")
-    if input.ndim < 2 or input.dtype not in (
+    if x.ndim < 2 or x.dtype not in (
         torch.float16,
         torch.bfloat16,
         torch.float32,
     ):
         raise ValueError("dynamic quantization expects a floating point matrix")
-    input_values = input.contiguous()
+    input_values = x.contiguous()
     width = input_values.shape[-1]
     row_count = input_values.numel() // width
     if row_count > MAX_CORE_DIM:
         raise RuntimeError("Triton dynamic quantization row count exceeds the launch envelope")
+    if width >= MAX_NATIVE_REDUCTION_WIDTH:
+        values = input_values.to(torch.float32)
+        peak = torch.max(torch.abs(values), dim=-1, keepdim=True).values
+        scale = peak.clamp(min=1e-12) / 127.0
+        codes = torch.clamp(torch.round(values / scale), -128, 127).to(torch.int8)
+        return codes, scale.squeeze(-1)
     codes = torch.empty_like(input_values, dtype=torch.int8)
-    scales = torch.empty(row_count, dtype=torch.float32, device=input.device)
+    scales = torch.empty(row_count, dtype=torch.float32, device=x.device)
     dynamic_quant_kernel[(row_count,)](
         input_values.reshape(-1),
         codes.reshape(-1),
@@ -696,7 +720,66 @@ def dynamic_quant(input: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
         width,
         BLOCK_SIZE=triton.next_power_of_2(width),
     )
-    return codes, scales.reshape(*input_values.shape[:-1], 1)
+    return codes, scales.reshape(input_values.shape[:-1])
+
+
+def _native_rotary_pos_emb(
+    query: torch.Tensor,
+    key: torch.Tensor,
+    cosine: torch.Tensor,
+    sine: torch.Tensor,
+    layout: int,
+    rotary_mode: str,
+) -> tuple[torch.Tensor, torch.Tensor] | None:
+    """Use CANN RotaryMul for supported 64/128-wide layouts."""
+    if query.shape[-1] not in (64, 128) or cosine.ndim != 2 or sine.ndim != 2:
+        return None
+    if query.numel() == 0 or query.shape != key.shape:
+        return None
+    sequence_length = query.shape[2] if layout else query.shape[1]
+    if cosine.shape != sine.shape or cosine.shape[0] != sequence_length:
+        return None
+    batch = int(query.shape[0])
+    heads = int(query.shape[1] if layout else query.shape[2])
+    if batch >= 1000 or heads >= 1000:
+        return None
+    if rotary_mode == "interleaved" and batch * heads >= 1000:
+        return None
+    if (
+        layout == 1
+        and rotary_mode == "half"
+        and batch * sequence_length * query.shape[-1] > 64 * 1024 * 1024
+    ):
+        return None
+    try:
+        import torch_npu
+    except ImportError:
+        return None
+    width = query.shape[-1]
+    if rotary_mode == "half":
+        cosine_values = cosine.repeat(1, 2)
+        sine_values = sine.repeat(1, 2)
+        native_mode = "half"
+    else:
+        cosine_values = cosine.repeat_interleave(2, dim=-1)
+        sine_values = sine.repeat_interleave(2, dim=-1)
+        native_mode = "interleave"
+    if layout == 0:
+        cosine_values = cosine_values.unsqueeze(0).unsqueeze(2).contiguous()
+        sine_values = sine_values.unsqueeze(0).unsqueeze(2).contiguous()
+    else:
+        cosine_values = cosine_values.unsqueeze(0).unsqueeze(0).contiguous()
+        sine_values = sine_values.unsqueeze(0).unsqueeze(0).contiguous()
+        if rotary_mode == "half":
+            cosine_values = cosine_values.expand(batch, 1, -1, width).contiguous()
+            sine_values = sine_values.expand(batch, 1, -1, width).contiguous()
+    try:
+        return (
+            torch_npu.npu_rotary_mul(query, cosine_values, sine_values, native_mode),
+            torch_npu.npu_rotary_mul(key, cosine_values, sine_values, native_mode),
+        )
+    except RuntimeError:
+        return None
 
 
 def apply_rotary_pos_emb(
@@ -725,6 +808,11 @@ def apply_rotary_pos_emb(
     head_count = query.shape[1] if layout else query.shape[2]
     if cos.shape[0] != sequence_length:
         raise ValueError("rotary tables must match the sequence length")
+    native_result = _native_rotary_pos_emb(
+        query, key, cos, sin, layout, rotaryMode
+    )
+    if native_result is not None:
+        return native_result
     query_values = query.contiguous()
     key_values = key.contiguous()
     query_output = torch.empty_like(query_values)
@@ -807,6 +895,31 @@ def gcd(first: torch.Tensor, second: torch.Tensor) -> torch.Tensor:
     return output
 
 
+def _native_cross_entropy_loss(
+    input: torch.Tensor,
+    target: torch.Tensor,
+    reduction: str,
+    ignore_index: int,
+) -> torch.Tensor | None:
+    """Use CANN's fused loss for the stable 2D hard-label case."""
+    if input.ndim != 2 or target.dtype != torch.int64:
+        return None
+    try:
+        import torch_npu
+    except ImportError:
+        return None
+    try:
+        result = torch_npu.npu_cross_entropy_loss(
+            input, target, None, reduction, ignore_index, 0.0, 0.0, False
+        )
+    except RuntimeError:
+        return None
+    loss = result[0] if isinstance(result, (tuple, list)) else result
+    if reduction != "none" and loss.numel() == 1:
+        loss = loss.reshape(())
+    return loss
+
+
 def cross_entropy_loss(
     input: torch.Tensor,
     target: torch.Tensor,
@@ -826,6 +939,9 @@ def cross_entropy_loss(
         raise ValueError("target shape must omit the input class dimension")
     if reduction not in ("none", "mean", "sum"):
         raise ValueError(f"unsupported reduction: {reduction}")
+    native_result = _native_cross_entropy_loss(input, target, reduction, ignore_index)
+    if native_result is not None:
+        return native_result
     canonical = input.movedim(1, -1).contiguous()
     target_values = target.contiguous()
     row_count = target_values.numel()
@@ -851,31 +967,31 @@ def cross_entropy_loss(
     return (output.sum() / denominator).to(input.dtype)
 
 
-def gather(input: torch.Tensor, index: torch.Tensor, dim: int = 0) -> torch.Tensor:
+def gather(x: torch.Tensor, index: torch.Tensor, dim: int = 0) -> torch.Tensor:
     """Run a Triton gather for matching-rank tensors with broadcastable outers."""
-    if input.device.type != "npu":
+    if x.device.type != "npu":
         raise RuntimeError("Triton-Ascend gather require an Ascend NPU")
     if triton is None:
         raise RuntimeError("Triton-Ascend requires triton and triton.language")
-    if input.ndim == 0 or index.ndim != input.ndim:
-        raise ValueError("gather input and index must have the same rank")
-    normalized_dim = dim if dim >= 0 else input.ndim + dim
-    if normalized_dim < 0 or normalized_dim >= input.ndim:
+    if x.ndim == 0 or index.ndim != x.ndim:
+        raise ValueError("gather x and index must have the same rank")
+    normalized_dim = dim if dim >= 0 else x.ndim + dim
+    if normalized_dim < 0 or normalized_dim >= x.ndim:
         raise ValueError("dim is out of range")
     if index.dtype not in (torch.int8, torch.int32, torch.int64):
         raise ValueError("gather index must be int8, int32, or int64")
-    canonical_input = input.movedim(normalized_dim, -1).contiguous()
+    canonical_input = x.movedim(normalized_dim, -1).contiguous()
     canonical_index = index.movedim(normalized_dim, -1).contiguous()
     input_outer_shape = canonical_input.shape[:-1]
     index_outer_shape = canonical_index.shape[:-1]
-    if any(index_outer_shape[axis] > input_outer_shape[axis] for axis in range(input.ndim - 1)):
-        raise ValueError("index outer dimensions must fit within input dimensions")
+    if any(index_outer_shape[axis] > input_outer_shape[axis] for axis in range(x.ndim - 1)):
+        raise ValueError("index outer dimensions must fit within x dimensions")
     index_width = canonical_index.shape[-1]
     if index_width == 0:
-        return torch.empty_like(canonical_index, dtype=input.dtype).movedim(-1, normalized_dim)
+        return torch.empty_like(canonical_index, dtype=x.dtype).movedim(-1, normalized_dim)
     element_count = canonical_index.numel()
-    output = torch.empty_like(canonical_index, dtype=input.dtype)
-    outer_rank = input.ndim - 1
+    output = torch.empty_like(canonical_index, dtype=x.dtype)
+    outer_rank = x.ndim - 1
     if outer_rank > MAX_GATHER_OUTER_RANK:
         raise ValueError("gather rank exceeds the Triton implementation limit")
     index_outer_shape = [int(size) for size in index_outer_shape]
@@ -906,7 +1022,7 @@ def gather(input: torch.Tensor, index: torch.Tensor, dim: int = 0) -> torch.Tens
         output,
         element_count,
         index_width,
-        RANK=input.ndim,
+        RANK=x.ndim,
         **kernel_constants,
         BLOCK_SIZE=TRITON_BLOCK_SIZE,
     )

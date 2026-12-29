@@ -1,4 +1,4 @@
-"""torch_npu implementation entry point for ``swi_glu``."""
+"""Native torch_npu SwiGLU entry point."""
 
 from ._runtime import swi_glu
 

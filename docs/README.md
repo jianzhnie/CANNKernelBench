@@ -47,6 +47,11 @@ docs/
 | [Agent 后端和精度基线](reports/agent_backend_precision_baseline.md) | Agent 路由覆盖、CPU 对拍和 NPU Smoke 历史证据 |
 | [基线与优化迭代](reports/baseline_and_iterations.md) | L1/L2 基线、Level 1 迭代记录与平台提交状态 |
 | [平台提交与版本记录](reports/platform_submissions.md) | 版本化归档、源码 commit、本地验证和平台 Job 得分 |
+| [CANN 9.2.1 Ascend C 验证](reports/cann92_ascendc_validation.md) | 新容器环境探测、Ascend C 全入口冒烟和 NPU 验证结果 |
+
+## 环境记录
+
+当前容器的版本清单和环境探测命令维护在 [`docker_env.md`](../docker_env.md)。历史报告中的 CANN 9.1.0 数据保留为历史证据，不与 CANN 9.2.1 的新结果混合引用。
 
 ## 本地目录约定
 

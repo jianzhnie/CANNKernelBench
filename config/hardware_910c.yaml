@@ -3,7 +3,7 @@ name: ascend910c_a3
 soc: Ascend910C
 target_hardware: 910c
 architecture: A3
-cann_version: 9.1.0
+cann_version: 9.2.1
 python_version: "3.12"
 torch_version: "2.14"
 torch_npu_version: "2.14"

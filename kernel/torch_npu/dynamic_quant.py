@@ -1,4 +1,4 @@
-"""torch_npu implementation entry point for ``dynamic_quant``."""
+"""Native torch_npu dynamic quantization entry point."""
 
 from ._runtime import dynamic_quant
 
