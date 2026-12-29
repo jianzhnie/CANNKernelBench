@@ -11,10 +11,9 @@ ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-import yaml
+import yaml  # noqa: E402
 
-from tools.workflow_config import load_hardware_config
-
+from tools.workflow_config import load_hardware_config  # noqa: E402
 
 CASES = ROOT / "official-tasks" / "level1" / "exp" / "cases.yaml"
 ADAPTER = Path(__file__).resolve().parent / "exp_adapter.py"
@@ -28,7 +27,6 @@ def main() -> None:
     cases = []
     for record in records:
         shape = record["input_shape"][0]
-        dtype = record["dtype"][0]
         elements = 1
         for value in shape:
             elements *= value
@@ -61,7 +59,10 @@ def main() -> None:
         "evaluation_backend": "standalone",
         "campaign_id": "cannbench-exp-rsi",
         "operator": "exp",
-        "description": "Optimize the standalone CANNBench Exp entry point while preserving all official cases and numerical semantics.",
+        "description": (
+            "Optimize the standalone CANNBench Exp entry point while preserving "
+            "all official cases and numerical semantics."
+        ),
         "soc": hardware["soc"],
         "target_hardware": hardware["target_hardware"],
         "architecture": hardware["architecture"],

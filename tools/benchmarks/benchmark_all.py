@@ -30,6 +30,72 @@ DTYPES = {
 }
 
 
+def estimate_elements(shape: Any) -> int:
+    """Estimate the number of tensor elements represented by a shape tree."""
+
+    if shape is None or not shape:
+        return 0
+    if isinstance(shape, list) and isinstance(shape[0], list):
+        return sum(estimate_elements(item) for item in shape)
+    return math.prod(int(item) for item in shape)
+
+
+def load_golden(task_dir: Path, prefix: str = "benchmark") -> Any:
+    """Load one task's independent reference module."""
+
+    spec = importlib.util.spec_from_file_location(
+        f"{prefix}_golden_{task_dir.parent.name}_{task_dir.name}",
+        task_dir / "golden.py",
+    )
+    if spec is None or spec.loader is None:
+        raise ImportError(task_dir / "golden.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def clone_value(value: Any) -> Any:
+    """Clone nested tensors so in-place operators do not contaminate a case."""
+
+    if isinstance(value, torch.Tensor):
+        return value.clone()
+    if isinstance(value, list):
+        return [clone_value(item) for item in value]
+    if isinstance(value, tuple):
+        return tuple(clone_value(item) for item in value)
+    if isinstance(value, dict):
+        return {key: clone_value(item) for key, item in value.items()}
+    return value
+
+
+def move_value(value: Any, device: torch.device) -> Any:
+    """Move nested tensor inputs to a target device."""
+
+    if isinstance(value, torch.Tensor):
+        return value.to(device)
+    if isinstance(value, list):
+        return [move_value(item, device) for item in value]
+    if isinstance(value, tuple):
+        return tuple(move_value(item, device) for item in value)
+    if isinstance(value, dict):
+        return {key: move_value(item, device) for key, item in value.items()}
+    return value
+
+
+def move_to_cpu(value: Any) -> Any:
+    """Move nested tensor outputs back to CPU for comparison."""
+
+    if isinstance(value, torch.Tensor):
+        return value.cpu()
+    if isinstance(value, list):
+        return [move_to_cpu(item) for item in value]
+    if isinstance(value, tuple):
+        return tuple(move_to_cpu(item) for item in value)
+    if isinstance(value, dict):
+        return {key: move_to_cpu(item) for key, item in value.items()}
+    return value
+
+
 def synchronize(device: torch.device) -> None:
     """Synchronize an NPU before reading or stopping a timer."""
     if device.type == "npu":
@@ -134,14 +200,7 @@ def load_case(
         tensor_from_case(item_shape, dtype, item_range, device, generator)
         for item_shape, dtype, item_range in zip(shape, dtypes, ranges, strict=False)
     ]
-    golden_path = task_dir / "golden.py"
-    spec = importlib.util.spec_from_file_location(
-        f"cannbench_golden_{task_dir.name}", golden_path
-    )
-    if spec is None or spec.loader is None:
-        raise ImportError(f"cannot load {golden_path}")
-    golden = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(golden)
+    golden = load_golden(task_dir)
     preprocess = getattr(golden, "get_input", None)
     if preprocess is not None:
         kwargs = {

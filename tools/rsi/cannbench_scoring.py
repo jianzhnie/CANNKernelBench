@@ -158,6 +158,7 @@ def score_operator(
     *,
     weights: str | None = None,
     default_weights: str | None = None,
+    weight_values: ScoreWeights | None = None,
     metric: str | None = None,
     per_case_cap: float = PER_CASE_SCORE_CAP,
     operator_cap: float = OPERATOR_SCORE_CAP,
@@ -168,7 +169,7 @@ def score_operator(
     if not cases:
         return OperatorScore(0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
 
-    profile = resolve_score_weights(weights, default=default_weights)
+    profile = weight_values or resolve_score_weights(weights, default=default_weights)
     total_cases = len(cases)
 
     if any(not case.reference_valid for case in cases):

@@ -4,40 +4,22 @@ from __future__ import annotations
 
 import argparse
 import importlib
-import importlib.util
-import math
 from pathlib import Path
 from typing import Any
 
 import torch
 import yaml
 
-from tools.benchmarks.benchmark_all import call_operator, tensor_from_case
+from tools.benchmarks.benchmark_all import (
+    call_operator,
+    clone_value,
+    estimate_elements,
+    load_golden,
+    tensor_from_case,
+)
 
-TASK_ROOT = Path("official-tasks")
+TASK_ROOT = Path(__file__).parents[2] / "official-tasks"
 PACKAGE = importlib.import_module("cann_bench")
-
-
-def estimate_shape(shape: Any) -> int:
-    """Estimate the number of elements represented by a YAML shape."""
-    if shape is None or not shape:
-        return 0
-    if isinstance(shape, list) and isinstance(shape[0], list):
-        return sum(estimate_shape(item) for item in shape)
-    return math.prod(int(item) for item in shape)
-
-
-def load_golden(task_dir: Path) -> Any:
-    """Import one task's independent reference module."""
-    spec = importlib.util.spec_from_file_location(
-        f"cpu_all_golden_{task_dir.parent.name}_{task_dir.name}",
-        task_dir / "golden.py",
-    )
-    if spec is None or spec.loader is None:
-        raise ImportError(task_dir / "golden.py")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
 
 
 def load_case(
@@ -69,19 +51,6 @@ def load_case(
         except (TypeError, ValueError, RuntimeError):
             pass
     return inputs, case.get("attrs", {}), golden
-
-
-def clone_value(value: Any) -> Any:
-    """Clone tensors before each call so in-place contracts do not cross-contaminate."""
-    if isinstance(value, torch.Tensor):
-        return value.clone()
-    if isinstance(value, list):
-        return [clone_value(item) for item in value]
-    if isinstance(value, tuple):
-        return tuple(clone_value(item) for item in value)
-    if isinstance(value, dict):
-        return {key: clone_value(item) for key, item in value.items()}
-    return value
 
 
 def compare(actual: Any, expected: Any, path: str = "output") -> None:
@@ -145,7 +114,7 @@ def main() -> int:
             candidate = getattr(PACKAGE, operator_name)
             for case in payload["cases"]:
                 case_id = int(case.get("case_id", 0))
-                elements = estimate_shape(case.get("input_shape", []))
+                elements = estimate_elements(case.get("input_shape", []))
                 key = f"{level_name}/{operator_name} case={case_id}"
                 if elements > arguments.max_elements:
                     totals["skip"] += 1

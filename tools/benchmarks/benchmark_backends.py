@@ -18,9 +18,13 @@ from cann_bench.torch.elementwise import exp as exp_raw
 from cann_bench.torch.elementwise import swi_glu_raw
 from cann_bench.torch.reductions import (
     dynamic_quant as dynamic_quant_raw,
+)
+from cann_bench.torch.reductions import (
     rms_norm as rms_norm_raw,
 )
-from cann_bench.torch.reductions import softmax as softmax_raw
+from cann_bench.torch.reductions import (
+    softmax as softmax_raw,
+)
 
 TensorOperation = Callable[[torch.Tensor], torch.Tensor]
 OperatorName = Literal["dynamic_quant", "exp", "swi_glu", "rms_norm", "softmax"]

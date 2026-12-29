@@ -2,70 +2,21 @@ from __future__ import annotations
 
 import argparse
 import importlib
-import importlib.util
-import math
 from pathlib import Path
 from typing import Any
 
 import torch
 
-from tools.benchmarks.benchmark_all import call_operator, tensor_from_case
+from tools.benchmarks.benchmark_all import (
+    call_operator,
+    clone_value,
+    estimate_elements,
+    load_golden,
+    move_to_cpu,
+    move_value,
+    tensor_from_case,
+)
 from tools.benchmarks.benchmark_backends import configure_triton_compiler
-
-
-def estimate_shape(shape: Any) -> int:
-    if shape is None or not shape:
-        return 0
-    if isinstance(shape, list) and shape and isinstance(shape[0], list):
-        return sum(estimate_shape(item) for item in shape)
-    return math.prod(int(item) for item in shape)
-
-
-def load_golden(task_dir: Path) -> Any:
-    spec = importlib.util.spec_from_file_location(
-        f"npu_golden_{task_dir.parent.name}_{task_dir.name}", task_dir / "golden.py"
-    )
-    if spec is None or spec.loader is None:
-        raise ImportError(task_dir / "golden.py")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
-def clone_value(value: Any) -> Any:
-    if isinstance(value, torch.Tensor):
-        return value.clone()
-    if isinstance(value, list):
-        return [clone_value(item) for item in value]
-    if isinstance(value, tuple):
-        return tuple(clone_value(item) for item in value)
-    if isinstance(value, dict):
-        return {key: clone_value(item) for key, item in value.items()}
-    return value
-
-
-def move_value(value: Any, device: torch.device) -> Any:
-    if isinstance(value, torch.Tensor):
-        return value.to(device)
-    if isinstance(value, list):
-        return [move_value(item, device) for item in value]
-    if isinstance(value, tuple):
-        return tuple(move_value(item, device) for item in value)
-    if isinstance(value, dict):
-        return {key: move_value(item, device) for key, item in value.items()}
-    return value
-
-
-def move_to_cpu(value: Any) -> Any:
-    if isinstance(value, torch.Tensor):
-        return value.cpu()
-    if isinstance(value, list):
-        return [move_to_cpu(item) for item in value]
-    if isinstance(value, tuple):
-        return tuple(move_to_cpu(item) for item in value)
-    if isinstance(value, dict):
-        return {key: move_to_cpu(item) for key, item in value.items()}
-    return value
 
 
 def compare(actual: Any, expected: Any, path: str = "output") -> None:
@@ -149,7 +100,7 @@ def main() -> int:
     configure_triton_compiler()
     device = torch.device("npu:0")
     torch.npu.set_device(device)
-    root = Path("official-tasks")
+    root = Path(__file__).parents[2] / "official-tasks"
     package_name = "cann_bench" if args.backend == "reference" else f"cann_bench.{args.backend}"
     package = importlib.import_module(package_name)
     generator = torch.Generator(device="cpu").manual_seed(20261227)
@@ -166,7 +117,7 @@ def main() -> int:
             reference = getattr(golden, name)
             for case in payload["cases"]:
                 cid = int(case.get("case_id", 0))
-                elements = estimate_shape(case.get("input_shape", []))
+                elements = estimate_elements(case.get("input_shape", []))
                 key = f"{level}/{name} case={cid}"
                 if elements > args.max_elements:
                     totals["skip"] += 1

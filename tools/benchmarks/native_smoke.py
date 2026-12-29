@@ -4,32 +4,25 @@ from __future__ import annotations
 
 import argparse
 import importlib
-import math
 from pathlib import Path
 from typing import Any
 
 import torch
 import yaml
 
-from tools.benchmarks.benchmark_all import call_operator, tensor_from_case
-from tools.benchmarks.benchmark_backends import configure_triton_compiler
-from tools.benchmarks.validate_npu import (
+from tools.benchmarks.benchmark_all import (
+    call_operator,
     clone_value,
-    compare,
+    estimate_elements,
     load_golden,
     move_to_cpu,
     move_value,
+    tensor_from_case,
 )
+from tools.benchmarks.benchmark_backends import configure_triton_compiler
+from tools.benchmarks.validate_npu import compare
 
 ROOT = Path(__file__).parents[2]
-
-
-def estimate_elements(shape: Any) -> int:
-    if not shape:
-        return 0
-    if isinstance(shape[0], list):
-        return sum(estimate_elements(item) for item in shape)
-    return math.prod(shape)
 
 
 def first_case(operator: str) -> tuple[Path, dict[str, Any]]:

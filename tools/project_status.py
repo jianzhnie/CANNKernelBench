@@ -22,7 +22,6 @@ from typing import Any
 from cann_bench._operator_catalog import ALL_OPERATORS, LEVELS, OPERATORS_BY_LEVEL
 from cann_bench._operator_modules import OPERATOR_MODULES
 
-
 BACKEND_LABELS = {
     "ascendc": "Ascend C",
     "tilelang": "TileLang",

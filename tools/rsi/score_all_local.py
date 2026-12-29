@@ -17,7 +17,6 @@ from typing import Any
 import torch
 import yaml
 
-
 _TIMING = re.compile(r"^([0-9]+(?:\.[0-9]+)?) us$")
 _TASK_ROOT = Path(__file__).parents[2] / "official-tasks"
 _GOAL_CONFIG = Path(__file__).parents[2] / "config" / "execution_goal.yaml"
@@ -80,7 +79,6 @@ def _compare(actual: Any, expected: Any) -> None:
 def precision_check(task_dir: Path, package: Any) -> tuple[bool, str]:
     from tools.benchmarks.benchmark_all import call_operator, load_case
 
-    payload = yaml.safe_load((task_dir / "cases.yaml").read_text(encoding="utf-8"))
     case, _ = load_case(
         task_dir,
         torch.device("cpu"),

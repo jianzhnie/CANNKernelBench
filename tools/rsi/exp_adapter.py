@@ -19,7 +19,6 @@ from pathlib import Path
 
 import torch
 
-
 THRESHOLDS = {
     "float16": 2.0**-10,
     "bfloat16": 2.0**-7,
@@ -141,7 +140,8 @@ def main() -> int:
             "#!/usr/bin/env bash\n"
             "args=()\n"
             "for arg in \"$@\"; do\n"
-            "  if [ \"$arg\" = \"-std=c++17\" ]; then args+=(\"-std=c++20\"); else args+=(\"$arg\"); fi\n"
+            "  if [ \"$arg\" = \"-std=c++17\" ]; then "
+            "args+=(\"-std=c++20\"); else args+=(\"$arg\"); fi\n"
             "done\n"
             "exec /usr/bin/g++ \"${args[@]}\"\n",
             encoding="utf-8",

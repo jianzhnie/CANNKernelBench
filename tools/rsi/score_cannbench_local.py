@@ -20,6 +20,7 @@ from .cannbench_scoring import (
     PERF_METRIC_ENV,
     SCORE_WEIGHTS_ENV,
     CaseMeasurement,
+    ScoreWeights,
     compute_perf_score,
     resolve_perf_metric,
     resolve_score_weights,
@@ -147,64 +148,19 @@ def operator_score(
         ).total_score
 
     profile = resolve_score_weights(weights, default=default_weights)
-    values = (
+    profile = ScoreWeights(
         profile.wc if compile_weight is None else compile_weight,
         profile.wf if precision_weight is None else precision_weight,
         profile.wp if performance_weight is None else performance_weight,
         profile.wb if bonus_weight is None else bonus_weight,
     )
-    return _score_with_explicit_weights(
+    return score_operator(
         measurements,
-        values,
+        weight_values=profile,
         metric=metric,
         per_case_cap=per_case_cap,
         operator_cap=operator_cap,
     )
-
-
-def _score_with_explicit_weights(
-    measurements: list[CaseMeasurement],
-    values: tuple[float, float, float, float],
-    *,
-    metric: str | None,
-    per_case_cap: float,
-    operator_cap: float,
-) -> float | None:
-    """Evaluate explicit weights without mutating the shared profile table."""
-
-    cases = tuple(measurements)
-    if not cases:
-        return 0.0
-    total = len(cases)
-    if any(not case.reference_valid for case in cases):
-        return None
-    if any(not case.compile_pass for case in cases):
-        return 0.0
-    compile_failures = sum(not case.runtime_pass for case in cases)
-    passed = sum(case.runtime_pass and case.precision_pass for case in cases)
-    performance_sum = 0.0
-    for case in cases:
-        if not case.runtime_pass or not case.precision_pass:
-            continue
-        if not case.npu_kernel_detected and not case.perf_collection_failed:
-            return 0.0
-        score = compute_perf_score(
-            case.candidate_microseconds,
-            case.baseline_microseconds,
-            case.hardware_microseconds,
-            metric=metric,
-            per_case_cap=per_case_cap,
-        )
-        if score is not None:
-            performance_sum += score
-    wc, wf, wp, wb = values
-    total_score = (
-        (total - compile_failures) * wc / total * 100.0
-        + passed * wf / total * 100.0
-        + wb * float(passed == total) * 100.0
-        + performance_sum * wp / total * 100.0
-    )
-    return min(total_score, operator_cap)
 
 
 def load_goal(path: Path = GOAL_CONFIG) -> tuple[float, float, str, str, float, float]:
