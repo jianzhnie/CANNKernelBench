@@ -17,15 +17,15 @@ python3 -m tools.benchmarks.backend_matrix --strict  # 完成门禁
 - `reference_adapter`：围绕 PyTorch 契约的 NPU 可执行适配，不能计入三后端结果。
 - `missing`：无可调用路径。
 
-| 后端 | 原生实现（本次核对快照） | composite / reference adapter |
-| --- | ---: | ---: |
-| Ascend C | 26 | 34 composite |
-| TileLang-Ascend | 5 | 55 reference adapter |
-| Triton-Ascend | 23 | 37 composite |
+| 后端 | 原生实现（本次核对快照） | composite / reference adapter | 缺失入口 |
+| --- | ---: | ---: | ---: |
+| Ascend C | 26 | 34 composite | 0 |
+| TileLang-Ascend | 5 | 55 reference adapter | 0 |
+| Triton-Ascend | 36 | 0 | 24 |
 
-`backend_matrix.py` 将 Ascend C 和 Triton 的非原生路由标为 `composite`，
-将 TileLang 的非原生路由标为 `reference_adapter`。这些路由都有显式入口，
-但不能计入原生 kernel 覆盖。结论仍是尚未满足「60 个算子在三种后端均为独立实现」。
+`backend_matrix.py` 将 Ascend C 的非原生路由标为 `composite`，将 TileLang 的非原生路由标为
+`reference_adapter`。Triton 中原先只转发到参考实现的 24 个文件已删除，并由矩阵标为
+`missing`。结论仍是尚未满足「60 个算子在三种后端均为独立实现」。
 
 ## NPU 精度证据
 

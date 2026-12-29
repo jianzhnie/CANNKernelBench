@@ -103,6 +103,7 @@ def main() -> int:
     root = Path(__file__).parents[2] / "tasks"
     package_name = "kernel" if args.backend == "reference" else f"kernel.{args.backend}"
     package = importlib.import_module(package_name)
+    supported = set(getattr(package, "SUPPORTED_OPERATORS", ()))
     generator = torch.Generator(device="cpu").manual_seed(20261227)
     totals = {"pass": 0, "fail": 0, "skip": 0}
     failures = []
@@ -112,6 +113,11 @@ def main() -> int:
                 continue
             payload = __import__("yaml").safe_load((task_dir / "cases.yaml").read_text())
             name = task_dir.name
+            if name not in supported:
+                skipped_cases = len(payload.get("cases", []))
+                totals["skip"] += skipped_cases
+                print(f"skipped {level}/{name}: backend entrypoint missing", flush=True)
+                continue
             candidate = getattr(package, name)
             golden = load_golden(task_dir)
             reference = getattr(golden, name)

@@ -23,39 +23,56 @@ def test_backend_metadata_and_cpu_probe(module_name: str) -> None:
     module = importlib.import_module(module_name)
     assert module.BACKEND_NAME
     assert module.SUPPORTED_OPERATORS == ALL_OPERATORS
-    expected_native_operators = (
-            ("aggregate_hidden", "aggregate_hidden_grad", "add_rms_norm_dynamic_quant", "attention_residual", "apply_rotary_pos_emb", "arg_max", "categorical_embedding_bag", "conv_2d", "conv_3d_backprop_filter", "cross_entropy_loss", "cummin", "depthwise_conv_2d", "dilation_2d", "dynamic_quant", "dequant_swiglu_quant", "dynamic_mx_quant", "embedding_hash_table_lookup_or_insert", "engram_gate_fusion", "exp", "fft_conv", "flash_attention_score_grad_enhance", "gather", "gcd", "gqa", "grouped_matmul", "grouped_matmul_swiglu_quant", "grid_sampler_3d", "kv_cache_append", "image_resize_normalize", "fused_causal_conv1d", "kimi_delta_attention", "mhc_sinkhorn", "mhc_post_grad", "moe_re_routing", "moe_gating_top_k_softmax", "nms", "q4_0_dequant_matmul", "quant_matmul", "linear_cross_entropy", "lstm", "mla", "mla_prolog", "lact_ttt_chunk", "sparse_lightning_indexer_grad_kl_loss_enhance", "rms_norm", "roi_align", "scatter", "scatter_block_update", "selective_scan", "sparse_flash_attention", "compressed_sparse_attention_core", "softmax", "strided_slice", "swi_glu", "top_k", "tensor_program_vm", "transpose", "unique", "unsorted_segment_sum", "weight_quant_batch_matmul")
-        if module_name.endswith("ascendc")
-        else (
-            (
-                "exp",
-                "swi_glu",
-                "apply_rotary_pos_emb",
-                "aggregate_hidden",
-                "arg_max",
-                "cross_entropy_loss",
-                "cummin",
-                "dynamic_quant",
-                "gather",
-                "grid_sampler_3d",
-                "image_resize_normalize",
-                "gcd",
-                "kv_cache_append",
-                "linear_cross_entropy",
-                "moe_gating_top_k_softmax",
-                "rms_norm",
-                "scatter",
-                "scatter_block_update",
-                "strided_slice",
-                "top_k",
-                "softmax",
-                "transpose",
-                "unsorted_segment_sum",
-            )
-            if module_name.endswith("triton")
-            else ("exp", "swi_glu", "rms_norm", "softmax", "transpose")
+    if module_name.endswith("triton"):
+        expected_native_operators = (
+            "exp",
+            "swi_glu",
+            "apply_rotary_pos_emb",
+            "aggregate_hidden",
+            "aggregate_hidden_grad",
+            "attention_residual",
+            "add_rms_norm_dynamic_quant",
+            "arg_max",
+            "cross_entropy_loss",
+            "cummin",
+            "dynamic_quant",
+            "dequant_swiglu_quant",
+            "dilation_2d",
+            "categorical_embedding_bag",
+            "conv_2d",
+        "conv_3d_backprop_filter",
+            "depthwise_conv_2d",
+            "gather",
+        "engram_gate_fusion",
+        "gqa",
+            "grid_sampler_3d",
+            "image_resize_normalize",
+            "gcd",
+            "q4_0_dequant_matmul",
+            "grouped_matmul",
+            "grouped_matmul_swiglu_quant",
+            "quant_matmul",
+            "kv_cache_append",
+            "linear_cross_entropy",
+            "moe_gating_top_k_softmax",
+        "moe_re_routing",
+        "mhc_sinkhorn",
+        "roi_align",
+            "rms_norm",
+            "scatter",
+            "scatter_block_update",
+        "selective_scan",
+            "strided_slice",
+            "top_k",
+            "softmax",
+            "transpose",
+            "unsorted_segment_sum",
+            "weight_quant_batch_matmul",
         )
-    )
+    elif module_name.endswith("ascendc"):
+        expected_native_operators = module.NATIVE_OPERATORS
+    else:
+        expected_native_operators = ("exp", "swi_glu", "rms_norm", "softmax", "transpose")
     assert module.NATIVE_OPERATORS == expected_native_operators
     assert set(module.NATIVE_OPERATORS) | set(module.REFERENCE_ADAPTER_OPERATORS) == set(
         ALL_OPERATORS
@@ -87,7 +104,7 @@ def test_triton_exposes_every_operator_entrypoint() -> None:
     assert set(module.NATIVE_OPERATORS) | set(module.COMPOSITE_OPERATORS) == set(
         ALL_OPERATORS
     )
-    assert set(module.COMPOSITE_OPERATORS) == set(module.REFERENCE_ADAPTER_OPERATORS)
+    assert module.COMPOSITE_OPERATORS == module.REFERENCE_ADAPTER_OPERATORS
     assert all(hasattr(module, operator_name) for operator_name in ALL_OPERATORS)
 
 

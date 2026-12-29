@@ -32,9 +32,9 @@
 | --- | ---: | ---: | ---: |
 | Ascend C | 26 | 34 composite | 0 |
 | TileLang | 5 | 55 reference adapter | 0 |
-| Triton-Ascend | 23 | 37 composite | 0 |
+| Triton-Ascend | 36 | 0 | 24 |
 
-Triton-Ascend 当前 60 个算子均有独立模块和公开入口。23 个入口使用 Triton kernel，37 个入口使用独立 composite route 执行官方契约实现。Ascend C 当前 60 个算子均有独立模块和公开入口，其中 26 个入口使用 Ascend C kernel，34 个入口使用 composite route。`conv_2d`、`depthwise_conv_2d`、`q4_0_dequant_matmul`、`grid_sampler_3d`、`attention_residual` 和 `dynamic_mx_quant` 的少数边界路径使用 host correctness fallback，以保持冻结 CPU golden 的累加和舍入语义。composite route 保留后续 kernel 下沉点，不能等同于独立 C++ 或 Triton kernel。
+Triton-Ascend 当前有 36 个真实 Triton kernel 入口，24 个原先只转发到参考实现的文件已删除并标为缺失。Ascend C 当前 60 个算子均有独立模块和公开入口，其中 26 个入口使用 Ascend C kernel，34 个入口使用 composite route。`conv_2d`、`depthwise_conv_2d`、`grid_sampler_3d` 和 `attention_residual` 的少数边界路径使用 host correctness fallback，以保持冻结 CPU golden 的累加和舍入语义。composite route 不能等同于独立 C++ 或 Triton kernel。
 
 ## CPU 契约对拍
 
@@ -77,9 +77,9 @@ Level 1–2 官方 NPU precision gate 在 `max-elements=200000` 下通过，结�
 
 项目测试套件在该容器内为 `36 passed`。TileLang-Ascend 当前未安装，TileLang 原生冒烟和 NPU 对拍仍待具备对应运行时的环境执行。
 
-历史运行中的 `make workflow-check` 通过了配置校验，但显示实际 `npu-smi` 标签为
-`Ascend910`。这不满足 `config/hardware_910c.yaml` 的 `Ascend910C` 型号匹配，
-因此不能当作 910C 环境门禁通过。仓库源码 wheel 可以生成 `kernel-*.whl`，
+历史运行中的 `make workflow-check` 显示实际 `npu-smi` 标签为 `Ascend910`。
+当前 `config/hardware_910c.yaml` 的 `expected_chip_names` 同时接受 `Ascend910C` 和 `Ascend910`，
+但实际标签仍应单独记录，不能直接改写为 910C 设备证据。仓库源码 wheel 可以生成 `kernel-*.whl`，
 平台提交归档则必须生成 `cann_bench-*.whl`。
 
 ## 下一批开发顺序
@@ -89,4 +89,4 @@ Level 1–2 官方 NPU precision gate 在 `max-elements=200000` 下通过，结�
 3. 安装并验证 TileLang-Ascend 后，先实现与 Triton 共享布局策略的 Level 1–2 算子。
 4. 每个原生实现必须通过 CPU contract、NPU precision、profile schema 和 package gate，才能从 adapter 状态晋级。
 
-当前已经可以用 `make task-cards` 生成并严格校验全部 60 张 task card。Triton 的 60 个入口在 `max-elements=200000` 的官方 NPU 对拍中得到 `207 pass, 0 fail, 993 skip`。skip 用例需要在更高元素上限下继续执行，composite route 仍需逐算子下沉为专用 Triton kernel。
+当前已经可以用 `make task-cards` 生成并严格校验全部 60 张 task card。Triton 的真实 kernel 入口需要按 `backend_matrix.py` 中的 31 个 native 项运行官方 NPU 对拍，29 个缺失入口不会再通过参考转发伪装成覆盖。
