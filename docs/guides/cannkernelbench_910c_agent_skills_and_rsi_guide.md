@@ -16,17 +16,17 @@
 | 能力层 | 首选来源 | 在 CANNKernelBench 中的用途 | 复用方式 |
 |---|---|---|---|
 | 任务契约 | CANNKernelBench + KDA task contract | 固定函数签名、shape、dtype、属性、Golden、公开和隐藏测例 | 直接复用仓库已有 `official-tasks` |
-| Ascend C 环境和 API | CANNBot `ascendc-env-check`、`ascendc-docs-search`、`ascendc-api-best-practices` | 检测 910C、CANN、编译器、API 和版本限制 | 本地化为 `cannkernelbench-ascendc-environment`，绑定 910C 检查脚本 |
-| 算子设计 | CANNBot `ascendc-ops-architect`、`ascendc-tiling-design`、`ascendc-simt-tiling-design` | 生成 Host Tiling、Device Kernel、数据布局和流水方案 | 本地化为 `cannkernelbench-operator-design`，输出适配 CANNKernelBench 的设计文档 |
-| 精度验证 | CANNBot `ascendc-st-design`、`ascendc-whitebox-design`、`ascendc-precision-debug`、`ops-precision-standard` | 生成边界用例、白盒用例、误差阈值和失败诊断 | 本地化为 `cannkernelbench-precision`，接入 `golden.py` 和本项目验证脚本 |
-| 性能优化 | CANNBot `ops-perf-optimize`、`ops-profiling`、`ascendc-performance-best-practices` | 基线采集、瓶颈分析、逐用例调优和回归 | 本地化为 `cannkernelbench-performance`，改用 `msprof` 和项目 benchmark |
-| 自演进搜索 | ForgeKernel 的 reference promotion、milestone、hardware KB、lever pricing | 保存候选、分阶段改动、晋级新基线和沉淀硬件经验 | 本地化为 `cannkernelbench-candidate-evolution`，Profiler 改成 Ascend 工具链 |
+| Ascend C 环境和 API | CANNBot `ascendc-env-check`、`ascendc-docs-search`、`ascendc-api-best-practices` | 检测 910C、CANN、编译器、API 和版本限制 | 本地化为 `ascendc-environment`，绑定 910C 检查脚本 |
+| 算子设计 | CANNBot `ascendc-ops-architect`、`ascendc-tiling-design`、`ascendc-simt-tiling-design` | 生成 Host Tiling、Device Kernel、数据布局和流水方案 | 本地化为 `operator-design`，输出适配 CANNKernelBench 的设计文档 |
+| 精度验证 | CANNBot `ascendc-st-design`、`ascendc-whitebox-design`、`ascendc-precision-debug`、`ops-precision-standard` | 生成边界用例、白盒用例、误差阈值和失败诊断 | 本地化为 `precision`，接入 `golden.py` 和本项目验证脚本 |
+| 性能优化 | CANNBot `ops-perf-optimize`、`ops-profiling`、`ascendc-performance-best-practices` | 基线采集、瓶颈分析、逐用例调优和回归 | 本地化为 `performance`，改用 `msprof` 和项目 benchmark |
+| 自演进搜索 | ForgeKernel 的 reference promotion、milestone、hardware KB、lever pricing | 保存候选、分阶段改动、晋级新基线和沉淀硬件经验 | 本地化为 `candidate-evolution`，Profiler 改成 Ascend 工具链 |
 | Agent 编排 | KDA 的 task contract、isolated judge、Ralph Loop、Flame Chase | 并行候选、隔离评测、失败回滚、工作流比较 | 本地化为任务契约、候选演进和总编排 Skills，Judge 使用 CANNKernelBench 门禁 |
 | 评测交付 | CANNKernelBench `tools/benchmarks`、`tools/rsi`、`tools/packaging` | CPU 对拍、NPU benchmark、后端矩阵、HAP 估算、ZIP 校验 | 直接复用现有脚本 |
 | 经验沉淀 | CANNBot Knowledge、Sentry | 保存 API 结论、Profile 证据、失败原因和可复用策略 | 以知识卡和 run 记录形式接入 |
 
 该组合已经本地化并配置在 [`config/agent_workflow.yaml`](../../config/agent_workflow.yaml)。总编排入口是
-[`cannkernelbench-operator-workflow`](../../.agents/skills/cannkernelbench-operator-workflow/SKILL.md)，各专项 Skill 位于同级 `.agents/skills/` 目录。
+[`operator-workflow`](../../.agents/skills/operator-workflow/SKILL.md)，各专项 Skill 位于同级 `.agents/skills/` 目录。
 910C 硬件身份统一由 [`config/hardware_910c.yaml`](../../config/hardware_910c.yaml) 提供，
 环境、契约、Profile 和候选门禁脚本位于 Skill 的 `scripts/` 目录。
 
@@ -489,7 +489,7 @@ evidence_files: []
 ```text
 CANNKernelBench/
 ├── .agents/skills/
-│   └── cannkernelbench-operator-workflow/
+│   └── operator-workflow/
 │       ├── SKILL.md
 │       ├── references/
 │       │   ├── task-contract.md

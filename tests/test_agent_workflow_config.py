@@ -10,7 +10,7 @@ from pathlib import Path
 from tools.workflow_config import load_hardware_config, load_workflow_config
 
 ROOT = Path(__file__).parents[1]
-SKILL_ROOT = ROOT / ".agents" / "skills" / "cannkernelbench-operator-workflow"
+SKILL_ROOT = ROOT / ".agents" / "skills" / "operator-workflow"
 
 
 def test_910c_workflow_configuration_is_consistent() -> None:
@@ -54,7 +54,7 @@ def test_workflow_config_cli_reports_local_skills() -> None:
     assert result.returncode == 0, result.stderr
     payload = json.loads(result.stdout)
     assert payload["valid"] is True
-    assert "cannkernelbench-performance" in " ".join(
+    assert "performance" in " ".join(
         Path(item["entrypoint"]).parent.name for item in load_workflow_config()["skills"]
     )
 
@@ -80,9 +80,9 @@ reference:
   module: cann_bench/torch/elementwise.py
   entry: exp
 validation:
-  cpu_command: python3 .agents/skills/cannkernelbench-operator-workflow/scripts/run_contract_gate.py
+  cpu_command: python3 .agents/skills/operator-workflow/scripts/run_contract_gate.py
   npu_command: >-
-    python3 .agents/skills/cannkernelbench-operator-workflow/scripts/run_npu_benchmark.py
+    python3 .agents/skills/operator-workflow/scripts/run_npu_benchmark.py
     --validate-first
   package_command: ./build.sh
 holdout:

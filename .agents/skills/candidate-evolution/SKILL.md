@@ -1,5 +1,5 @@
 ---
-name: cannkernelbench-candidate-evolution
+name: candidate-evolution
 description: Run isolated candidates, compare measured levers, preserve evidence, and promote or roll back CANNKernelBench optimizations. Use for RSI loops and parallel candidate work.
 license: Apache-2.0-derived
 ---
@@ -31,9 +31,9 @@ not accept a prose-only explanation of a speedup.
 Use the local gates:
 
 ```bash
-python3 .agents/skills/cannkernelbench-operator-workflow/scripts/promote_candidate.py \
+python3 .agents/skills/operator-workflow/scripts/promote_candidate.py \
   --candidate <candidate_manifest.yaml>
-python3 .agents/skills/cannkernelbench-operator-workflow/scripts/rollback_candidate.py \
+python3 .agents/skills/operator-workflow/scripts/rollback_candidate.py \
   --candidate <candidate_id> --reason '<reason>'
 ```
 

@@ -25,10 +25,10 @@ check:
 
 workflow-check:
 	$(PYTHON) -m tools.workflow_config --check
-	$(PYTHON) .agents/skills/cannkernelbench-operator-workflow/scripts/check_910c_env.py --json --probe-device
+	$(PYTHON) .agents/skills/operator-workflow/scripts/check_910c_env.py --json --probe-device
 
 contract-plan:
-	$(PYTHON) .agents/skills/cannkernelbench-operator-workflow/scripts/run_contract_gate.py --dry-run
+	$(PYTHON) .agents/skills/operator-workflow/scripts/run_contract_gate.py --dry-run
 
 backend-matrix:
 	$(PYTHON) -m tools.benchmarks.backend_matrix --json

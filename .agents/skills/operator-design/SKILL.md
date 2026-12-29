@@ -1,5 +1,5 @@
 ---
-name: cannkernelbench-operator-design
+name: operator-design
 description: Design an operator backend, tiling plan, memory layout, and pipeline for CANNKernelBench on Ascend 910C. Use before candidate implementation.
 license: CANN-OSL-2.0-derived
 ---

@@ -80,19 +80,19 @@ skills:
 - id: operator-workflow
   provider:
   - cannkernelbench
-  source: .agents/skills/cannkernelbench-operator-workflow
+  source: .agents/skills/operator-workflow
   upstream:
   - CANNKernelBench:local-orchestration
   role: Route every operator cycle through the local task, design, precision, performance,
     promotion, delivery, and knowledge skills.
-  entrypoint: .agents/skills/cannkernelbench-operator-workflow/SKILL.md
+  entrypoint: .agents/skills/operator-workflow/SKILL.md
 - id: task-contract
   provider:
   - cannkernelbench
-  source: .agents/skills/cannkernelbench-task-contract
+  source: .agents/skills/task-contract
   role: Freeze signature, shapes, dtypes, attributes, golden, holdout cases, and tolerance
     provenance.
-  entrypoint: .agents/skills/cannkernelbench-task-contract/SKILL.md
+  entrypoint: .agents/skills/task-contract/SKILL.md
   upstream:
   - KDA:kernel-task-contract
 - id: ascendc-environment
@@ -100,8 +100,8 @@ skills:
   - cannkernelbench
   role: Validate Ascend 910C, CANN, compiler, torch_npu, profiler, and architecture
     availability.
-  entrypoint: .agents/skills/cannkernelbench-ascendc-environment/SKILL.md
-  source: .agents/skills/cannkernelbench-ascendc-environment
+  entrypoint: .agents/skills/ascendc-environment/SKILL.md
+  source: .agents/skills/ascendc-environment
   upstream:
   - CANNBot:ascendc-env-check
   - CANNBot:npu-arch
@@ -113,8 +113,8 @@ skills:
   provider:
   - cannkernelbench
   role: Produce Host Tiling, Device Kernel, layout, backend, and pipeline decisions.
-  entrypoint: .agents/skills/cannkernelbench-operator-design/SKILL.md
-  source: .agents/skills/cannkernelbench-operator-design
+  entrypoint: .agents/skills/operator-design/SKILL.md
+  source: .agents/skills/operator-design
   upstream:
   - CANNBot:ascendc-ops-architect
   - CANNBot:ascendc-tiling-design
@@ -127,8 +127,8 @@ skills:
   provider:
   - cannkernelbench
   role: Run contract, boundary, hidden, numerical, and NPU precision gates.
-  entrypoint: .agents/skills/cannkernelbench-precision/SKILL.md
-  source: .agents/skills/cannkernelbench-precision
+  entrypoint: .agents/skills/precision/SKILL.md
+  source: .agents/skills/precision
   upstream:
   - CANNBot:ascendc-st-design
   - CANNBot:ascendc-whitebox-design
@@ -143,8 +143,8 @@ skills:
   provider:
   - cannkernelbench
   role: Collect baseline, profile bottlenecks, benchmark candidates, and compare stability.
-  entrypoint: .agents/skills/cannkernelbench-performance/SKILL.md
-  source: .agents/skills/cannkernelbench-performance
+  entrypoint: .agents/skills/performance/SKILL.md
+  source: .agents/skills/performance
   upstream:
   - CANNBot:ascendc-perf-optimize
   - CANNBot:ops-profiling
@@ -158,8 +158,8 @@ skills:
   - cannkernelbench
   role: Isolate candidates, preserve evidence, price measured levers, promote winners,
     and record failure boundaries.
-  entrypoint: .agents/skills/cannkernelbench-candidate-evolution/SKILL.md
-  source: .agents/skills/cannkernelbench-candidate-evolution
+  entrypoint: .agents/skills/candidate-evolution/SKILL.md
+  source: .agents/skills/candidate-evolution
   upstream:
   - ForgeKernel:orchestration
   - ForgeKernel:lever-pricing
@@ -176,8 +176,8 @@ skills:
   - cannkernelbench
   role: Validate coverage, build the wheel, verify the archive, and capture platform
     metadata.
-  entrypoint: .agents/skills/cannkernelbench-delivery/SKILL.md
-  source: .agents/skills/cannkernelbench-delivery
+  entrypoint: .agents/skills/delivery/SKILL.md
+  source: .agents/skills/delivery
   upstream:
   - KDA:engine-checklist
   upstream_skills:
@@ -189,8 +189,8 @@ skills:
   - cannkernelbench
   role: Save API conclusions, profile evidence, failure causes, and reusable 910C
     recipes.
-  entrypoint: .agents/skills/cannkernelbench-knowledge/SKILL.md
-  source: .agents/skills/cannkernelbench-knowledge
+  entrypoint: .agents/skills/knowledge/SKILL.md
+  source: .agents/skills/knowledge
   upstream:
   - CANNBot:knowledge-ingest
   - CANNBot:knowledge-query
@@ -297,12 +297,12 @@ execution_order:
 - knowledge
 gates:
   environment:
-    command: python3 .agents/skills/cannkernelbench-operator-workflow/scripts/check_910c_env.py
+    command: python3 .agents/skills/operator-workflow/scripts/check_910c_env.py
       --config config/hardware_910c.yaml --strict
     required: true
     evidence: environment.json
   task_contract:
-    command: python3 .agents/skills/cannkernelbench-operator-workflow/scripts/validate_task_card.py
+    command: python3 .agents/skills/operator-workflow/scripts/validate_task_card.py
       --input <task_card.yaml> --strict
     required: true
     evidence: task_card.validation.json
@@ -313,22 +313,22 @@ gates:
     required: true
     evidence: candidates/<candidate_id>/manifest.yaml
   cpu_contract:
-    command: python3 .agents/skills/cannkernelbench-operator-workflow/scripts/run_contract_gate.py
+    command: python3 .agents/skills/operator-workflow/scripts/run_contract_gate.py
       --output <cpu_contract.json>
     required: true
     evidence: gates/cpu_contract.json
   npu_precision:
-    command: python3 .agents/skills/cannkernelbench-operator-workflow/scripts/run_npu_benchmark.py
+    command: python3 .agents/skills/operator-workflow/scripts/run_npu_benchmark.py
       --validate-first --output <npu_precision.json>
     required: true
     evidence: gates/npu_precision.json
   profile_schema:
-    command: python3 .agents/skills/cannkernelbench-operator-workflow/scripts/summarize_profile.py
+    command: python3 .agents/skills/operator-workflow/scripts/summarize_profile.py
       --input <profile.yaml> --strict --output <profile_summary.json>
     required: true
     evidence: profile_summary.json
   promotion:
-    command: python3 .agents/skills/cannkernelbench-operator-workflow/scripts/promote_candidate.py
+    command: python3 .agents/skills/operator-workflow/scripts/promote_candidate.py
       --candidate <candidate_manifest.yaml>
     required: true
     evidence: decisions/<candidate_id>.yaml

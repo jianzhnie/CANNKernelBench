@@ -1,5 +1,5 @@
 ---
-name: cannkernelbench-knowledge
+name: knowledge
 description: Convert validated CANNKernelBench design, precision, profiling, and failure evidence into reusable 910C knowledge cards.
 license: CANN-OSL-2.0-derived
 ---

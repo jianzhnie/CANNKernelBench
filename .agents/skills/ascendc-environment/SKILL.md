@@ -1,5 +1,5 @@
 ---
-name: cannkernelbench-ascendc-environment
+name: ascendc-environment
 description: Check and record the Ascend 910C and CANN environment before operator work. Use for NPU identity, toolkit, compiler, torch_npu, profiling tools, and architecture routing.
 license: CANN-OSL-2.0-derived
 ---
@@ -15,9 +15,9 @@ Ascend 910C/A3. The machine is accepted only when the reported SoC agrees with
 Run a non-strict check while developing and a strict check before a 910C claim:
 
 ```bash
-python3 .agents/skills/cannkernelbench-operator-workflow/scripts/check_910c_env.py \
+python3 .agents/skills/operator-workflow/scripts/check_910c_env.py \
   --config config/hardware_910c.yaml --json
-python3 .agents/skills/cannkernelbench-operator-workflow/scripts/check_910c_env.py \
+python3 .agents/skills/operator-workflow/scripts/check_910c_env.py \
   --config config/hardware_910c.yaml --strict --json
 ```
 

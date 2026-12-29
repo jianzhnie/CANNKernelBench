@@ -1,5 +1,5 @@
 ---
-name: cannkernelbench-delivery
+name: delivery
 description: Validate backend coverage, build artifacts, submission metadata, and platform readiness for a CANNKernelBench candidate.
 license: Apache-2.0-derived
 ---

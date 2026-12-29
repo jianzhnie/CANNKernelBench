@@ -1,5 +1,5 @@
 ---
-name: cannkernelbench-precision
+name: precision
 description: Design and run CPU contract, boundary, hidden-case, and NPU precision gates for CANNKernelBench operators. Use before performance promotion.
 license: CANN-OSL-2.0-derived
 ---
@@ -25,14 +25,14 @@ case and machine-readable error statistics.
 Run the CPU contract first:
 
 ```bash
-python3 .agents/skills/cannkernelbench-operator-workflow/scripts/run_contract_gate.py \
+python3 .agents/skills/operator-workflow/scripts/run_contract_gate.py \
   --operator <operator> --output <cpu_contract.json>
 ```
 
 On a target device, run NPU validation before timing:
 
 ```bash
-python3 .agents/skills/cannkernelbench-operator-workflow/scripts/run_npu_benchmark.py \
+python3 .agents/skills/operator-workflow/scripts/run_npu_benchmark.py \
   --operator <operator> --validate-first --output <npu_precision.json>
 ```
 

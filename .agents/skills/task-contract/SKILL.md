@@ -1,5 +1,5 @@
 ---
-name: cannkernelbench-task-contract
+name: task-contract
 description: Freeze and validate a CANNKernelBench operator task before any implementation change. Use for task cards, hidden-case protection, shape and dtype contracts, golden references, and acceptance criteria.
 license: Apache-2.0-derived
 ---
@@ -28,7 +28,7 @@ tolerance source, validation commands, and immutable contract hash.
 Run the local validator before editing candidate source:
 
 ```bash
-python3 .agents/skills/cannkernelbench-operator-workflow/scripts/validate_task_card.py \
+python3 .agents/skills/operator-workflow/scripts/validate_task_card.py \
   --input <task_card.yaml> --strict
 ```
 

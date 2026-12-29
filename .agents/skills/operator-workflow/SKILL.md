@@ -1,5 +1,5 @@
 ---
-name: cannkernelbench-operator-workflow
+name: operator-workflow
 description: Project-level orchestration for the local CANNKernelBench task, design, precision, performance, candidate, delivery, and knowledge Skills on Ascend 910C.
 ---
 
@@ -33,14 +33,14 @@ by Git.
 
 | Stage | Local Skill | Required output |
 | --- | --- | --- |
-| Environment | `cannkernelbench-ascendc-environment` | 910C environment evidence |
-| Contract | `cannkernelbench-task-contract` | validated task card |
-| Design | `cannkernelbench-operator-design` | backend and tiling decision |
-| CPU and NPU precision | `cannkernelbench-precision` | contract and precision gates |
-| Candidate evolution | `cannkernelbench-candidate-evolution` | isolated manifest and state |
-| Performance | `cannkernelbench-performance` | benchmark and profile evidence |
-| Delivery | `cannkernelbench-delivery` | package and backend evidence |
-| Knowledge | `cannkernelbench-knowledge` | reusable 910C knowledge card |
+| Environment | `ascendc-environment` | 910C environment evidence |
+| Contract | `task-contract` | validated task card |
+| Design | `operator-design` | backend and tiling decision |
+| CPU and NPU precision | `precision` | contract and precision gates |
+| Candidate evolution | `candidate-evolution` | isolated manifest and state |
+| Performance | `performance` | benchmark and profile evidence |
+| Delivery | `delivery` | package and backend evidence |
+| Knowledge | `knowledge` | reusable 910C knowledge card |
 
 ## Execution order
 

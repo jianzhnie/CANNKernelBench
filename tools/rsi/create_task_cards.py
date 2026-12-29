@@ -72,11 +72,11 @@ def task_card(
         },
         "validation": {
             "cpu_command": (
-                "python3 .agents/skills/cannkernelbench-operator-workflow/scripts/"
+                "python3 .agents/skills/operator-workflow/scripts/"
                 "run_contract_gate.py"
             ),
             "npu_command": (
-                "python3 .agents/skills/cannkernelbench-operator-workflow/scripts/"
+                "python3 .agents/skills/operator-workflow/scripts/"
                 "run_npu_benchmark.py --validate-first"
             ),
             "package_command": "./build.sh",

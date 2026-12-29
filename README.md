@@ -122,15 +122,15 @@ CANNKernelBench/
 │   ├── hardware_910c.yaml      # Ascend 910C / A3 硬件基线
 │   └── agent_workflow.yaml     # 推荐 Skill 组合与晋级门禁
 ├── .agents/skills/             # 本地化 Agent Skills 和许可证声明
-│   ├── cannkernelbench-operator-workflow/  # 总编排入口
-│   ├── cannkernelbench-task-contract/      # 任务契约
-│   ├── cannkernelbench-ascendc-environment/ # 910C 环境
-│   ├── cannkernelbench-operator-design/    # Tiling 和后端设计
-│   ├── cannkernelbench-precision/          # 精度门禁
-│   ├── cannkernelbench-performance/        # 性能闭环
-│   ├── cannkernelbench-candidate-evolution/ # 候选隔离和晋级
-│   ├── cannkernelbench-delivery/           # 交付门禁
-│   ├── cannkernelbench-knowledge/          # 知识卡
+│   ├── operator-workflow/  # 总编排入口
+│   ├── task-contract/      # 任务契约
+│   ├── ascendc-environment/ # 910C 环境
+│   ├── operator-design/    # Tiling 和后端设计
+│   ├── precision/          # 精度门禁
+│   ├── performance/        # 性能闭环
+│   ├── candidate-evolution/ # 候选隔离和晋级
+│   ├── delivery/           # 交付门禁
+│   ├── knowledge/          # 知识卡
 │   └── THIRD_PARTY_NOTICES.md
 ├── docs/                       # 使用指南、平台规则、计划与报告
 ├── tests/                      # 契约、适配器和平台兼容性测试

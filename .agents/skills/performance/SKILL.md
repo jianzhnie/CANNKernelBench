@@ -1,5 +1,5 @@
 ---
-name: cannkernelbench-performance
+name: performance
 description: Measure and diagnose CANNKernelBench operator performance on Ascend 910C with stable runs, profiles, and bottleneck evidence. Use for baseline, profiling, benchmark comparison, and regression analysis.
 license: Apache-2.0-and-CANN-OSL-derived
 ---
