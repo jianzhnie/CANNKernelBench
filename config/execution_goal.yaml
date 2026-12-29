@@ -18,6 +18,10 @@ local_score_target_exclusive: 10000
 platform_score_target_exclusive: 8000
 local_score_metric: hap
 platform_score_source: terminal_job
+score_weight_profile: "2"
+perf_metric: eq3
+per_case_score_cap: 3.0
+operator_score_cap: 120.0
 required_platform_metadata:
   - benchmark_version
   - target_hardware

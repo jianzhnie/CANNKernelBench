@@ -25,7 +25,7 @@ Level 1 签名：`exp(x, base=-1.0, scale=1.0, shift=0.0)`、`swi_glu(input, dim
 CANNKernelBench/
 ├── cann_bench/         # 提交函数与后端路由：torch/ ascendc/ tilelang/ torch_npu/ triton/
 ├── tools/
-│   ├── benchmarks/     # benchmark_baseline / benchmark_all / benchmark_backends
+│   ├── benchmarks/     # benchmark_all / benchmark_backends / native_smoke
 │   └── packaging/      # build_submission_archive
 ├── tests/              # test_baseline_operators / test_backend_adapters
 └── build.sh · setup.py
@@ -40,7 +40,7 @@ python3 -m tools.packaging.build_submission_archive --output /tmp/cannbench-all-
 python3 -m tools.packaging.verify_submission_archive /tmp/cannbench-all-levels.zip
 unzip -t /tmp/cannbench-all-levels.zip
 pytest -q tests/test_baseline_operators.py
-python3 -m tools.benchmarks.benchmark_baseline --device cpu
+python3 -m tools.benchmarks.benchmark_all --device cpu --levels level1 level2
 ```
 
 CANN 9.1 容器做纯 CPU 检查需 `TORCH_DEVICE_BACKEND_AUTOLOAD=0`；smoke test 4 项通过，benchmark 为 15 个函数各打印一行时延。这些不构成 NPU 正确性/性能结论。
@@ -68,7 +68,7 @@ CANNBot 插件族已装在忽略目录 `.cannbot` / `.codex`：`kernel-target-dr
 
 ```bash
 export TORCH_DEVICE_BACKEND_AUTOLOAD=0
-python3 -m tools.benchmarks.benchmark_baseline --device cpu
+python3 -m tools.benchmarks.benchmark_all --device cpu --levels level1 level2
 python3 -m tools.benchmarks.benchmark_backends --operator exp --device cpu --rows 1024 --width 4096
 python3 -m tools.benchmarks.benchmark_backends --operator swi_glu --device cpu --rows 1024 --width 4096
 pytest -q tests/test_baseline_operators.py tests/test_backend_adapters.py

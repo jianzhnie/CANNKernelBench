@@ -71,6 +71,8 @@ def main() -> None:
         "dsl": "triton",
         "adapter": ADAPTER.name,
         "adapter_sha256": hashlib.sha256(ADAPTER.read_bytes()).hexdigest(),
+        "score_weight_profile": "2",
+        "perf_metric": "eq3",
         "cases": cases,
         "target_score": 85,
         "max_candidates": 4,
