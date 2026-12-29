@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import warnings
 import zipfile
 from pathlib import Path
 
@@ -57,7 +58,9 @@ def test_archive_validation_rejects_duplicate_names(tmp_path: Path) -> None:
         archive.writestr("build.sh", "#!/bin/sh\n")
         archive.writestr("setup.py", "")
         archive.writestr("cann_bench/__init__.py", "")
-        archive.writestr("build.sh", "different\n")
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", UserWarning)
+            archive.writestr("build.sh", "different\n")
 
     with pytest.raises(ValueError, match="duplicate file names"):
         validate_archive(archive_path)

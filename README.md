@@ -8,7 +8,7 @@
   <a href="https://cannbench.com"><img alt="CANNBench" src="https://img.shields.io/badge/CANNBench-compatible-1F6FEB"></a>
   <img alt="Operators" src="https://img.shields.io/badge/operators-60-16A34A">
   <img alt="Levels" src="https://img.shields.io/badge/levels-1--5-7C3AED">
-  <img alt="Python" src="https://img.shields.io/badge/Python-3.9%2B-3776AB?logo=python&logoColor=white">
+  <img alt="Python" src="https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white">
   <img alt="License" src="https://img.shields.io/badge/license-Apache--2.0-0F766E">
 </p>
 
@@ -24,11 +24,11 @@ CANNKernelBench 把 CANNBench 的任务契约、本地参考实现、后端适�
 
 | 路径 | 用途 | 运行环境 |
 | --- | --- | --- |
-| `cann_bench.torch` | 独立 PyTorch 参考实现 | CPU / NPU |
-| `cann_bench.ascendc` | Ascend C 原生适配 | Ascend NPU + CANN |
-| `cann_bench.triton` | Triton-Ascend 原生适配 | Ascend NPU + Triton |
-| `cann_bench.tilelang` | TileLang-Ascend 原生适配 | Ascend NPU + TileLang |
-| `cann_bench.torch_npu` | `torch_npu` bring-up 路径 | Ascend NPU |
+| `kernel.torch` | 独立 PyTorch 参考实现 | CPU / NPU |
+| `kernel.ascendc` | Ascend C 原生适配 | Ascend NPU + CANN |
+| `kernel.triton` | Triton-Ascend 原生适配 | Ascend NPU + Triton |
+| `kernel.tilelang` | TileLang-Ascend 原生适配 | Ascend NPU + TileLang |
+| `kernel.torch_npu` | `torch_npu` bring-up 路径 | Ascend NPU |
 
 > 包入口支持延迟导入。只查看目录、生成状态报告或构建 wheel 时，不需要先加载全部 PyTorch 算子。
 
@@ -71,6 +71,8 @@ python3 -m tools.packaging.verify_submission_archive \
   /tmp/cannbench-all-levels.zip
 ```
 
+按单一后端提交时，使用 `--backend ascendc`、`--backend tilelang` 或 `--backend triton` 生成只包含对应实现的归档，再按 [CLI 接入指南](docs/guides/cannbench_cli_guide.md) 使用 `tools.packaging.submit_platform` 上传和轮询。
+
 真实 NPU 上的同步 benchmark 和 CPU 契约对拍可以按需执行。
 
 ```bash
@@ -84,7 +86,7 @@ python3 -m tools.rsi.score_cannbench_local
 
 ```mermaid
 flowchart LR
-    A[official-tasks\n任务契约] --> B[cann_bench.torch\n参考实现]
+    A[tasks\n任务契约] --> B[kernel.torch\n参考实现]
     B --> C{后端适配}
     C --> D[Ascend C]
     C --> E[Triton-Ascend]
@@ -103,8 +105,8 @@ flowchart LR
 
 ```text
 CANNKernelBench/
-├── official-tasks/              # 平台任务契约，按 level1 到 level5 组织
-├── cann_bench/                  # 可提交的 Python 包
+├── tasks/                       # 平台任务契约，按 level1 到 level5 组织
+├── kernel/                      # 本地实现包，归档时转换为 cann_bench
 │   ├── _operator_catalog.py    # 60 个算子的集中式清单与等级元数据
 │   ├── _operator_modules.py    # 公共算子到参考模块的唯一映射
 │   ├── __init__.py             # 延迟导入的稳定公共入口
@@ -150,13 +152,13 @@ CANNKernelBench/
 | Level 5 | 5 | 稀疏注意力与大模型核心 | `compressed_sparse_attention_core`, `kimi_delta_attention` |
 | **合计** | **60** | | |
 
-权威清单位于 [`cann_bench/_operator_catalog.py`](cann_bench/_operator_catalog.py)。需要在代码中解析清单时，优先使用 `ALL_OPERATORS`、`OPERATORS_BY_LEVEL` 和 `OperatorSpec`，避免复制算子名称。
+权威清单位于 [`kernel/_operator_catalog.py`](kernel/_operator_catalog.py)。需要在代码中解析清单时，优先使用 `ALL_OPERATORS`、`OPERATORS_BY_LEVEL` 和 `OperatorSpec`，避免复制算子名称。
 
 ```python
-import cann_bench
+import kernel
 
-print(cann_bench.list_operators("level2"))
-rms_norm = cann_bench.get_operator("rms_norm")
+print(kernel.list_operators("level2"))
+rms_norm = kernel.get_operator("rms_norm")
 ```
 
 ## 后端覆盖口径
@@ -172,8 +174,8 @@ rms_norm = cann_bench.get_operator("rms_norm")
 
 ## 开发循环
 
-1. 在 `official-tasks/level*/<operator>/` 阅读 `desc.md`、`proto.yaml`、`cases.yaml` 和 `golden.py`。
-2. 先补齐 `cann_bench/torch/` 的参考契约，并用 CPU 对拍固定行为。
+1. 在 `tasks/level*/<operator>/` 阅读 `desc.md`、`proto.yaml`、`cases.yaml` 和 `golden.py`。
+2. 先补齐 `kernel/torch/` 的参考契约，并用 CPU 对拍固定行为。
 3. 在对应后端目录新增一个算子入口，复用该后端的 runtime 约定。
 4. 用 `backend_matrix` 检查覆盖状态，再运行目标等级的 benchmark。
 5. 通过 `build.sh` 和提交校验脚本生成可上传产物。
@@ -196,7 +198,7 @@ make contract-plan
 | 工具接入 | [CLI](docs/guides/cannbench_cli_guide.md) · [MCP](docs/guides/cannbench_mcp_guide.md) |
 | Agent Skills | [910C Agent Skills 与 RSI 指南](docs/guides/cannkernelbench_910c_agent_skills_and_rsi_guide.md) |
 | 平台规则 | [提交校验](docs/platform/cannbench_submission_validation.md) · [榜单规则](docs/platform/cannbench_leaderboard_rules.md) |
-| 目标与证据 | [执行目标](docs/planning/execution_goal.md) · [后端覆盖与精度](docs/reports/coverage_and_precision.md) · [Agent 后端精度基线](docs/reports/agent_backend_precision_baseline.md) |
+| 目标与证据 | [执行目标](docs/planning/execution_goal.md) · [后端覆盖与精度](docs/reports/coverage_and_precision.md) · [Agent 后端精度基线](docs/reports/agent_backend_precision_baseline.md) · [平台提交与版本记录](docs/reports/platform_submissions.md) |
 
 完整索引见 [`docs/README.md`](docs/README.md)。
 

@@ -1,6 +1,6 @@
 """Expose the repository root on ``sys.path`` for the test suite.
 
-Both the submission package (``cann_bench``) and the local tooling (``tools``)
+Both the submission package (``kernel``) and the local tooling (``tools``)
 live directly under the repository root, so tests must be able to import them
 without setting ``PYTHONPATH`` manually.
 """

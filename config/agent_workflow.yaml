@@ -2,7 +2,7 @@ schema_version: 2
 name: cannkernelbench_910c_agent_workflow
 status: active
 hardware_config: config/hardware_910c.yaml
-task_contract_root: official-tasks
+task_contract_root: tasks
 candidate_root: .artifacts/rsi
 knowledge_root: .artifacts/rsi/knowledge
 execution:
@@ -13,7 +13,7 @@ execution:
   max_parallel_candidates: 8
   one_operator_per_cycle: true
   frozen_inputs:
-  - official-tasks
+  - tasks
   - config/hardware_910c.yaml
   - config/agent_workflow.yaml
 external_skill_providers:
@@ -206,18 +206,18 @@ agents:
     allowed_paths:
     - .artifacts/rsi/<operator>/<campaign>/design/
     forbidden_paths:
-    - official-tasks
-    - cann_bench
+    - tasks
+    - kernel
   implementer:
     role: Implement one candidate in an isolated worktree and record changed paths.
     skill: candidate-evolution
     allowed_paths:
-    - cann_bench/<backend>/<operator>.py
-    - cann_bench/<backend>/_runtime.py
+    - kernel/<backend>/<operator>.py
+    - kernel/<backend>/_runtime.py
     - .artifacts/rsi
     forbidden_paths:
-    - official-tasks
-    - cann_bench/torch
+    - tasks
+    - kernel/torch
     - config/hardware_910c.yaml
   judge:
     role: Run static, CPU, NPU, precision, regression, and packaging gates.
@@ -225,16 +225,16 @@ agents:
     allowed_paths:
     - .artifacts/rsi
     forbidden_paths:
-    - official-tasks
-    - cann_bench
+    - tasks
+    - kernel
   profiler:
     role: Collect and summarize 910C evidence without changing candidate source.
     skill: performance-loop
     allowed_paths:
     - .artifacts/rsi/<operator>/<campaign>/profiles/
     forbidden_paths:
-    - official-tasks
-    - cann_bench
+    - tasks
+    - kernel
   reviewer:
     role: Review evidence, promotion policy, regressions, and delivery metadata.
     skill: delivery-gate
@@ -242,7 +242,7 @@ agents:
     - .artifacts/rsi
     - docs/reports
     forbidden_paths:
-    - official-tasks
+    - tasks
 stages:
   environment:
     skill: ascendc-environment

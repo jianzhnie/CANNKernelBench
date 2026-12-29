@@ -3,7 +3,7 @@ requires = ["setuptools>=61.0", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "cann_bench"
+name = "kernel"
 version = "1.0.0"
 description = "Reference operators and backend adapters for CANNKernelBench"
 readme = { file = "README.md", content-type = "text/markdown" }
@@ -26,12 +26,12 @@ include-package-data = true
 
 [tool.ruff]
 line-length = 100
-target-version = "py39"
-extend-exclude = ["official-tasks", ".artifacts"]
+target-version = "py310"
+extend-exclude = ["tasks", ".artifacts"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP"]
 
 [tool.coverage.run]
 branch = true
-source = ["cann_bench", "tools"]
+source = ["kernel", "tools"]
