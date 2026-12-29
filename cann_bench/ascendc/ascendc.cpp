@@ -1981,20 +1981,21 @@ void cann_bench_mhc_post_grad(GM_ADDR grad_output, GM_ADDR x, GM_ADDR h_res,
     auto hr = reinterpret_cast<__gm__ float *>(h_res); auto ho = reinterpret_cast<__gm__ float *>(h_out); auto hp = reinterpret_cast<__gm__ float *>(h_post);
     auto gx = reinterpret_cast<__gm__ float *>(grad_x); auto ghr = reinterpret_cast<__gm__ float *>(grad_h_res); auto gho = reinterpret_cast<__gm__ float *>(grad_h_out); auto ghp = reinterpret_cast<__gm__ float *>(grad_h_post);
     for (int32_t b = 0; b < batches; ++b) for (int32_t s = 0; s < sequence; ++s) {
-        int32_t base = (b * sequence + s) * streams * hidden;
+        int64_t token_base = (int64_t)b * sequence + s;
+        int64_t base = token_base * streams * hidden;
         for (int32_t i = 0; i < streams; ++i) for (int32_t j = 0; j < hidden; ++j) {
-            float sum = 0.0f; for (int32_t q = 0; q < hidden; ++q) sum += dy[base + i * hidden + q] * ho[(b * sequence + s) * hidden + q];
-            ghp[(b * sequence + s) * streams + i] = sum;
-            sum = 0.0f; for (int32_t q = 0; q < streams; ++q) sum += dy[base + q * hidden + j] * hp[(b * sequence + s) * streams + q];
-            gho[(b * sequence + s) * hidden + j] = sum;
+            float sum = 0.0f; for (int32_t q = 0; q < hidden; ++q) sum += dy[base + (int64_t)i * hidden + q] * ho[token_base * hidden + q];
+            ghp[token_base * streams + i] = sum;
+            sum = 0.0f; for (int32_t q = 0; q < streams; ++q) sum += dy[base + (int64_t)q * hidden + j] * hp[token_base * streams + q];
+            gho[token_base * hidden + j] = sum;
         }
         for (int32_t i = 0; i < streams; ++i) for (int32_t j = 0; j < streams; ++j) {
-            float sum = 0.0f; for (int32_t q = 0; q < hidden; ++q) sum += xv[base + i * hidden + q] * dy[base + j * hidden + q];
-            ghr[(b * sequence + s) * streams * streams + i * streams + j] = sum;
+            float sum = 0.0f; for (int32_t q = 0; q < hidden; ++q) sum += xv[base + (int64_t)i * hidden + q] * dy[base + (int64_t)j * hidden + q];
+            ghr[token_base * streams * streams + (int64_t)i * streams + j] = sum;
         }
         for (int32_t i = 0; i < streams; ++i) for (int32_t j = 0; j < hidden; ++j) {
-            float sum = 0.0f; for (int32_t q = 0; q < streams; ++q) sum += hr[(b * sequence + s) * streams * streams + i * streams + q] * dy[base + q * hidden + j];
-            gx[base + i * hidden + j] = sum;
+            float sum = 0.0f; for (int32_t q = 0; q < streams; ++q) sum += hr[token_base * streams * streams + (int64_t)i * streams + q] * dy[base + (int64_t)q * hidden + j];
+            gx[base + (int64_t)i * hidden + j] = sum;
         }
     }
 }
@@ -2372,7 +2373,7 @@ void cann_bench_dynamic_mx(GM_ADDR input, GM_ADDR output, GM_ADDR scales,
             float sign = z < 0.0f ? -1.0f : 1.0f; float az = z < 0.0f ? -z : z; float ret = az / scale;
             uint32_t rb = *reinterpret_cast<uint32_t *>(&ret); int32_t pe = ((rb >> 23) & 255) - 127; if (pe < min_exp) pe = min_exp;
             uint32_t pbits = (uint32_t)(pe + 127) << 23; float pscale = *reinterpret_cast<float *>(&pbits); float mantissa = ret / pscale * (float)(1 << mant);
-            float rounded = round_mode == 1 ? floor(mantissa) : (round_mode == 2 ? floor(mantissa + 0.5f) : floor(mantissa + 0.5f));
+            float rounded = (float)(round_mode == 1 ? (int32_t)mantissa : (int32_t)(mantissa + 0.5f));
             float q = rounded / (float)(1 << mant) * pscale; float max_norm = dst_type == 40 ? 6.0f : (dst_type == 41 ? 1.75f : 57344.0f); if (q > max_norm) q = max_norm; y[row * width + base + i] = sign * q;
         }
     }
@@ -2383,5 +2384,129 @@ extern "C" int launch_dynamic_mx(void* stream, uint32_t grid, uint8_t* input,
     int32_t blocksize, int32_t dst_type, int32_t round_mode) {
     cann_bench_dynamic_mx<<<grid, nullptr, stream>>>(input, output, scales,
         rows, width, blocksize, dst_type, round_mode);
+    return aclrtPeekAtLastError(ACL_RT_THREAD_LEVEL);
+}
+
+extern "C" [[bisheng::core_ratio(0, 1)]] __global__ __aicore__
+void cann_bench_mla(GM_ADDR query, GM_ADDR key, GM_ADDR value, GM_ADDR output,
+    int32_t batch, int32_t sq, int32_t sk, int32_t nq, int32_t nkv,
+    int32_t dquery, int32_t dvalue, float scale, bool causal) {
+    if ASCEND_IS_AIC { return; }
+    auto q = reinterpret_cast<__gm__ float *>(query); auto k = reinterpret_cast<__gm__ float *>(key); auto v = reinterpret_cast<__gm__ float *>(value); auto y = reinterpret_cast<__gm__ float *>(output);
+    int32_t group = nq / nkv;
+    for (int32_t b = 0; b < batch; ++b) for (int32_t t = 0; t < sq; ++t) for (int32_t h = 0; h < nq; ++h) {
+        int32_t kh = h / group; float max_score = -3.402823466e+38f; bool any = false;
+        for (int32_t u = 0; u < sk; ++u) { if (causal && u > t + sk - sq) continue; any = true; float score = 0.0f; for (int32_t z = 0; z < dquery; ++z) score += q[((b * sq + t) * nq + h) * dquery + z] * k[((b * sk + u) * nkv + kh) * dquery + z]; score *= scale; if (score > max_score) max_score = score; }
+        for (int32_t j = 0; j < dvalue; ++j) { float sum = 0.0f; float denom = 0.0f; if (any) for (int32_t u = 0; u < sk; ++u) { if (causal && u > t + sk - sq) continue; float score = 0.0f; for (int32_t z = 0; z < dquery; ++z) score += q[((b * sq + t) * nq + h) * dquery + z] * k[((b * sk + u) * nkv + kh) * dquery + z]; float w = cann_bench_exp_approx(score * scale - max_score); denom += w; sum += w * v[((b * sk + u) * nkv + kh) * dvalue + j]; } y[((b * sq + t) * nq + h) * dvalue + j] = any ? sum / denom : 0.0f; }
+    }
+}
+
+extern "C" int launch_mla(void* stream, uint32_t grid, uint8_t* query,
+    uint8_t* key, uint8_t* value, uint8_t* output, int32_t batch, int32_t sq,
+    int32_t sk, int32_t nq, int32_t nkv, int32_t dquery, int32_t dvalue,
+    float scale, bool causal) {
+    cann_bench_mla<<<grid, nullptr, stream>>>(query, key, value, output, batch,
+        sq, sk, nq, nkv, dquery, dvalue, scale, causal);
+    return aclrtPeekAtLastError(ACL_RT_THREAD_LEVEL);
+}
+
+extern "C" [[bisheng::core_ratio(0, 1)]] __global__ __aicore__
+void cann_bench_flash_grad(GM_ADDR query, GM_ADDR key, GM_ADDR value, GM_ADDR dy,
+    GM_ADDR dq, GM_ADDR dk, GM_ADDR dv, int32_t batch, int32_t sq, int32_t sk,
+    int32_t heads, int32_t dim, int32_t value_dim, float scale, bool causal) {
+    if ASCEND_IS_AIC { return; }
+    auto q = reinterpret_cast<__gm__ float *>(query); auto k = reinterpret_cast<__gm__ float *>(key); auto v = reinterpret_cast<__gm__ float *>(value); auto gy = reinterpret_cast<__gm__ float *>(dy);
+    auto gq = reinterpret_cast<__gm__ float *>(dq); auto gk = reinterpret_cast<__gm__ float *>(dk); auto gv = reinterpret_cast<__gm__ float *>(dv);
+    int64_t qsize = (int64_t)batch * sq * heads * dim; int64_t ksize = (int64_t)batch * sk * heads * dim; int64_t vsize = (int64_t)batch * sk * heads * value_dim;
+    for (int64_t i = 0; i < qsize; ++i) gq[i] = 0.0f; for (int64_t i = 0; i < ksize; ++i) gk[i] = 0.0f; for (int64_t i = 0; i < vsize; ++i) gv[i] = 0.0f;
+    for (int32_t b = 0; b < batch; ++b) for (int32_t h = 0; h < heads; ++h) for (int32_t t = 0; t < sq; ++t) {
+        float max_score = -3.402823466e+38f; int32_t visible = 0;
+        for (int32_t u = 0; u < sk; ++u) { if (causal && u > t + sk - sq) continue; ++visible; float score = 0.0f; for (int32_t z = 0; z < dim; ++z) score += q[((b * sq + t) * heads + h) * dim + z] * k[((b * sk + u) * heads + h) * dim + z]; score *= scale; if (score > max_score) max_score = score; }
+        if (visible == 0) continue;
+        float denom = 0.0f; for (int32_t u = 0; u < sk; ++u) { if (causal && u > t + sk - sq) continue; float score = 0.0f; for (int32_t z = 0; z < dim; ++z) score += q[((b * sq + t) * heads + h) * dim + z] * k[((b * sk + u) * heads + h) * dim + z]; denom += cann_bench_exp_approx(score * scale - max_score); }
+        float dprob_sum = 0.0f;
+        for (int32_t u = 0; u < sk; ++u) { if (causal && u > t + sk - sq) continue; float score = 0.0f; for (int32_t z = 0; z < dim; ++z) score += q[((b * sq + t) * heads + h) * dim + z] * k[((b * sk + u) * heads + h) * dim + z]; float p = cann_bench_exp_approx(score * scale - max_score) / denom; float dp = 0.0f; for (int32_t j = 0; j < value_dim; ++j) dp += gy[((b * sq + t) * heads + h) * value_dim + j] * v[((b * sk + u) * heads + h) * value_dim + j]; dprob_sum += p * dp; for (int32_t j = 0; j < value_dim; ++j) gv[((b * sk + u) * heads + h) * value_dim + j] += p * gy[((b * sq + t) * heads + h) * value_dim + j]; }
+        for (int32_t u = 0; u < sk; ++u) { if (causal && u > t + sk - sq) continue; float score = 0.0f; for (int32_t z = 0; z < dim; ++z) score += q[((b * sq + t) * heads + h) * dim + z] * k[((b * sk + u) * heads + h) * dim + z]; float p = cann_bench_exp_approx(score * scale - max_score) / denom; float dp = 0.0f; for (int32_t j = 0; j < value_dim; ++j) dp += gy[((b * sq + t) * heads + h) * value_dim + j] * v[((b * sk + u) * heads + h) * value_dim + j]; float ds = p * (dp - dprob_sum) * scale; for (int32_t z = 0; z < dim; ++z) { gq[((b * sq + t) * heads + h) * dim + z] += ds * k[((b * sk + u) * heads + h) * dim + z]; gk[((b * sk + u) * heads + h) * dim + z] += ds * q[((b * sq + t) * heads + h) * dim + z]; } }
+    }
+}
+
+extern "C" int launch_flash_grad(void* stream, uint32_t grid, uint8_t* query,
+    uint8_t* key, uint8_t* value, uint8_t* dy, uint8_t* dq, uint8_t* dk,
+    uint8_t* dv, int32_t batch, int32_t sq, int32_t sk, int32_t heads,
+    int32_t dim, int32_t value_dim, float scale, bool causal) {
+    cann_bench_flash_grad<<<grid, nullptr, stream>>>(query, key, value, dy, dq,
+        dk, dv, batch, sq, sk, heads, dim, value_dim, scale, causal);
+    return aclrtPeekAtLastError(ACL_RT_THREAD_LEVEL);
+}
+
+extern "C" [[bisheng::core_ratio(0, 1)]] __global__ __aicore__
+void cann_bench_mla_prolog(GM_ADDR token_x, GM_ADDR w_dq, GM_ADDR w_uq_qr,
+    GM_ADDR w_uk, GM_ADDR w_dkv_kr, GM_ADDR gamma_cq, GM_ADDR gamma_ckv,
+    GM_ADDR rope_sin, GM_ADDR rope_cos, GM_ADDR query, GM_ADDR query_rope,
+    GM_ADDR ckv, GM_ADDR k_rope, int32_t batch, int32_t seq, int32_t he,
+    int32_t hcq, int32_t heads, int32_t d, int32_t hckv, int32_t dr,
+    float eps_cq, float eps_ckv) {
+    if ASCEND_IS_AIC { return; }
+    auto x = reinterpret_cast<__gm__ float *>(token_x); auto wdq = reinterpret_cast<__gm__ float *>(w_dq); auto wuq = reinterpret_cast<__gm__ float *>(w_uq_qr); auto wuk = reinterpret_cast<__gm__ float *>(w_uk); auto wdkv = reinterpret_cast<__gm__ float *>(w_dkv_kr); auto gcq = reinterpret_cast<__gm__ float *>(gamma_cq); auto gckv = reinterpret_cast<__gm__ float *>(gamma_ckv); auto rs = reinterpret_cast<__gm__ float *>(rope_sin); auto rc = reinterpret_cast<__gm__ float *>(rope_cos); auto qo = reinterpret_cast<__gm__ float *>(query); auto qro = reinterpret_cast<__gm__ float *>(query_rope); auto co = reinterpret_cast<__gm__ float *>(ckv); auto kro = reinterpret_cast<__gm__ float *>(k_rope);
+    int32_t qr_width = d + dr; int32_t kv_width = hckv + dr;
+    for (int32_t b = 0; b < batch; ++b) for (int32_t t = 0; t < seq; ++t) {
+        int64_t xt = ((int64_t)b * seq + t) * he; float cq_sum = 0.0f;
+        for (int32_t j = 0; j < hcq; ++j) { float raw = 0.0f; for (int32_t z = 0; z < he; ++z) raw += x[xt + z] * wdq[z * hcq + j]; cq_sum += raw * raw; }
+        float cq_inv = 1.0f / sqrt(cq_sum / hcq + eps_cq);
+        float ckv_sum = 0.0f;
+        for (int32_t j = 0; j < hckv; ++j) { float raw = 0.0f; for (int32_t z = 0; z < he; ++z) raw += x[xt + z] * wdkv[z * kv_width + j]; ckv_sum += raw * raw; }
+        float ckv_inv = 1.0f / sqrt(ckv_sum / hckv + eps_ckv);
+        for (int32_t h = 0; h < heads; ++h) {
+            for (int32_t od = 0; od < hckv; ++od) {
+                float result = 0.0f;
+                for (int32_t id = 0; id < d; ++id) { float qraw = 0.0f; int32_t col = h * qr_width + id; for (int32_t z = 0; z < hcq; ++z) { float raw = 0.0f; for (int32_t p = 0; p < he; ++p) raw += x[xt + p] * wdq[p * hcq + z]; qraw += raw * cq_inv * gcq[z] * wuq[z * (heads * qr_width) + col]; } result += qraw * wuk[(h * d + id) * hckv + od]; }
+                qo[(((int64_t)b * seq + t) * heads + h) * hckv + od] = result;
+            }
+            for (int32_t j = 0; j < dr; ++j) { float raw = 0.0f; int32_t col = h * qr_width + d + j; for (int32_t z = 0; z < hcq; ++z) { float c = 0.0f; for (int32_t p = 0; p < he; ++p) c += x[xt + p] * wdq[p * hcq + z]; raw += c * cq_inv * gcq[z] * wuq[z * (heads * qr_width) + col]; } int32_t half = dr / 2; int32_t src = j < half ? j + half : j - half; float srcraw = 0.0f; int32_t src_col = h * qr_width + d + src; for (int32_t z = 0; z < hcq; ++z) { float c = 0.0f; for (int32_t p = 0; p < he; ++p) c += x[xt + p] * wdq[p * hcq + z]; srcraw += c * cq_inv * gcq[z] * wuq[z * (heads * qr_width) + src_col]; } float rotated = j < half ? -srcraw : srcraw; float cosv = rc[((int64_t)b * seq + t) * dr + j]; float sinv = rs[((int64_t)b * seq + t) * dr + j]; qro[(((int64_t)b * seq + t) * heads + h) * dr + j] = raw * cosv + rotated * sinv; }
+        }
+        for (int32_t j = 0; j < hckv; ++j) { float raw = 0.0f; for (int32_t z = 0; z < he; ++z) raw += x[xt + z] * wdkv[z * kv_width + j]; co[((int64_t)b * seq + t) * hckv + j] = raw * ckv_inv * gckv[j]; }
+        for (int32_t j = 0; j < dr; ++j) { float raw = 0.0f; for (int32_t z = 0; z < he; ++z) raw += x[xt + z] * wdkv[z * kv_width + hckv + j]; int32_t half = dr / 2; int32_t src = j < half ? j + half : j - half; float srcraw = 0.0f; for (int32_t z = 0; z < he; ++z) srcraw += x[xt + z] * wdkv[z * kv_width + hckv + src]; float rotated = j < half ? -srcraw : srcraw; float cosv = rc[((int64_t)b * seq + t) * dr + j]; float sinv = rs[((int64_t)b * seq + t) * dr + j]; kro[((int64_t)b * seq + t) * dr + j] = raw * cosv + rotated * sinv; }
+    }
+}
+
+extern "C" int launch_mla_prolog(void* stream, uint32_t grid, uint8_t* token_x,
+    uint8_t* w_dq, uint8_t* w_uq_qr, uint8_t* w_uk, uint8_t* w_dkv_kr,
+    uint8_t* gamma_cq, uint8_t* gamma_ckv, uint8_t* rope_sin, uint8_t* rope_cos,
+    uint8_t* query, uint8_t* query_rope, uint8_t* ckv, uint8_t* k_rope,
+    int32_t batch, int32_t seq, int32_t he, int32_t hcq, int32_t heads,
+    int32_t d, int32_t hckv, int32_t dr, float eps_cq, float eps_ckv) {
+    cann_bench_mla_prolog<<<grid, nullptr, stream>>>(token_x, w_dq, w_uq_qr, w_uk,
+        w_dkv_kr, gamma_cq, gamma_ckv, rope_sin, rope_cos, query, query_rope,
+        ckv, k_rope, batch, seq, he, hcq, heads, d, hckv, dr, eps_cq, eps_ckv);
+    return aclrtPeekAtLastError(ACL_RT_THREAD_LEVEL);
+}
+
+extern "C" [[bisheng::core_ratio(0, 1)]] __global__ __aicore__
+void cann_bench_lact(GM_ADDR q, GM_ADDR k, GM_ADDR v, GM_ADDR w1, GM_ADDR w2,
+    GM_ADDR w3, GM_ADDR lr, GM_ADDR y, int32_t batch, int32_t length,
+    int32_t heads, int32_t dim, int32_t dh, int32_t chunk, bool update_first) {
+    if ASCEND_IS_AIC { return; }
+    auto qv = reinterpret_cast<__gm__ float *>(q); auto kv = reinterpret_cast<__gm__ float *>(k); auto vv = reinterpret_cast<__gm__ float *>(v); auto w1v = reinterpret_cast<__gm__ float *>(w1); auto w2v = reinterpret_cast<__gm__ float *>(w2); auto w3v = reinterpret_cast<__gm__ float *>(w3); auto lv = reinterpret_cast<__gm__ float *>(lr); auto yv = reinterpret_cast<__gm__ float *>(y);
+    for (int32_t b = 0; b < batch; ++b) for (int32_t h = 0; h < heads; ++h) {
+        int64_t w1base = ((int64_t)b * heads + h) * dh * dim; int64_t w2base = ((int64_t)b * heads + h) * dim * dh; int64_t w3base = w1base;
+        for (int32_t s = 0; s < length; s += chunk) { int32_t e = s + chunk < length ? s + chunk : length;
+            if (update_first) {
+                for (int32_t dho = 0; dho < dh; ++dho) for (int32_t d = 0; d < dim; ++d) { float g = 0.0f; for (int32_t t = s; t < e; ++t) { int64_t kt = ((int64_t)b * length + t) * heads * dim + h * dim; float kn = 0.0f; for (int32_t z = 0; z < dim; ++z) kn += kv[kt + z] * kv[kt + z]; float kval = kv[kt + d] / sqrt(kn + 1.0e-6f); float h1 = 0.0f; for (int32_t z = 0; z < dim; ++z) h1 += (kv[kt + z] / sqrt(kn + 1.0e-6f)) * w1v[w1base + dho * dim + z]; float h3 = 0.0f; for (int32_t z = 0; z < dim; ++z) h3 += (kv[kt + z] / sqrt(kn + 1.0e-6f)) * w3v[w3base + dho * dim + z]; float sig = 1.0f / (1.0f + cann_bench_exp_approx(-h1)); float du = 0.0f; for (int32_t o = 0; o < dim; ++o) { float dout = -lv[((int64_t)b * length + t) * heads + h] * vv[((int64_t)b * length + t) * heads * dim + h * dim + o]; du += dout * w2v[w2base + o * dh + dho]; } g += du * h3 * (sig * (1.0f + h1 * (1.0f - sig))) * kval; } w1v[w1base + dho * dim + d] -= g; }
+                for (int32_t d = 0; d < dim; ++d) for (int32_t dho = 0; dho < dh; ++dho) { float g = 0.0f; for (int32_t t = s; t < e; ++t) { int64_t kt = ((int64_t)b * length + t) * heads * dim + h * dim; float kn = 0.0f; for (int32_t z = 0; z < dim; ++z) kn += kv[kt + z] * kv[kt + z]; float h1 = 0.0f, h3 = 0.0f; for (int32_t z = 0; z < dim; ++z) { float kval = kv[kt + z] / sqrt(kn + 1.0e-6f); h1 += kval * w1v[w1base + dho * dim + z]; h3 += kval * w3v[w3base + dho * dim + z]; } float sig = 1.0f / (1.0f + cann_bench_exp_approx(-h1)); float su = h1 * sig; float du = 0.0f; for (int32_t o = 0; o < dim; ++o) du += (-lv[((int64_t)b * length + t) * heads + h] * vv[((int64_t)b * length + t) * heads * dim + h * dim + o]) * w2v[w2base + o * dh + dho]; g += du * su * (kv[kt + d] / sqrt(kn + 1.0e-6f)); } w3v[w3base + dho * dim + d] -= g; }
+            }
+            for (int32_t d = 0; d < dim; ++d) for (int32_t dho = 0; dho < dh; ++dho) { float g = 0.0f; for (int32_t t = s; t < e; ++t) { int64_t kt = ((int64_t)b * length + t) * heads * dim + h * dim; float kn = 0.0f; for (int32_t z = 0; z < dim; ++z) kn += kv[kt + z] * kv[kt + z]; float h1 = 0.0f, h3 = 0.0f; for (int32_t z = 0; z < dim; ++z) { float kval = kv[kt + z] / sqrt(kn + 1.0e-6f); h1 += kval * w1v[w1base + dho * dim + z]; h3 += kval * w3v[w3base + dho * dim + z]; } float su = h1 / (1.0f + cann_bench_exp_approx(-h1)); float dout = -lv[((int64_t)b * length + t) * heads + h] * vv[((int64_t)b * length + t) * heads * dim + h * dim + d]; float du = 0.0f; for (int32_t o = 0; o < dim; ++o) du += (-lv[((int64_t)b * length + t) * heads + h] * vv[((int64_t)b * length + t) * heads * dim + h * dim + o]) * w2v[w2base + o * dh + dho]; g += dout * su * h3; } w2v[w2base + d * dh + dho] -= g; }
+            for (int32_t dho = 0; dho < dh; ++dho) { float n1 = 0.0f, n3 = 0.0f; for (int32_t d = 0; d < dim; ++d) { n1 += w1v[w1base + dho * dim + d] * w1v[w1base + dho * dim + d]; n3 += w3v[w3base + dho * dim + d] * w3v[w3base + dho * dim + d]; } float i1 = 1.0f / (sqrt(n1) + 1.0e-6f), i3 = 1.0f / (sqrt(n3) + 1.0e-6f); for (int32_t d = 0; d < dim; ++d) { w1v[w1base + dho * dim + d] *= i1; w3v[w3base + dho * dim + d] *= i3; } }
+            for (int32_t d = 0; d < dim; ++d) { float n = 0.0f; for (int32_t dho = 0; dho < dh; ++dho) n += w2v[w2base + d * dh + dho] * w2v[w2base + d * dh + dho]; float inv = 1.0f / (sqrt(n) + 1.0e-6f); for (int32_t dho = 0; dho < dh; ++dho) w2v[w2base + d * dh + dho] *= inv; }
+            for (int32_t t = s; t < e; ++t) for (int32_t d = 0; d < dim; ++d) { int64_t qt = ((int64_t)b * length + t) * heads * dim + h * dim; float qn = 0.0f; for (int32_t z = 0; z < dim; ++z) qn += qv[qt + z] * qv[qt + z]; float out = 0.0f; for (int32_t dho = 0; dho < dh; ++dho) { float h1 = 0.0f, h3 = 0.0f; for (int32_t z = 0; z < dim; ++z) { float qval = qv[qt + z] / sqrt(qn + 1.0e-6f); h1 += qval * w1v[w1base + dho * dim + z]; h3 += qval * w3v[w3base + dho * dim + z]; } out += w2v[w2base + d * dh + dho] * (h1 / (1.0f + cann_bench_exp_approx(-h1))) * h3; } yv[((int64_t)b * length + t) * heads * dim + h * dim + d] = out; }
+        }
+    }
+}
+
+extern "C" int launch_lact(void* stream, uint32_t grid, uint8_t* q, uint8_t* k,
+    uint8_t* v, uint8_t* w1, uint8_t* w2, uint8_t* w3, uint8_t* lr, uint8_t* y,
+    int32_t batch, int32_t length, int32_t heads, int32_t dim, int32_t dh,
+    int32_t chunk, bool update_first) {
+    cann_bench_lact<<<grid, nullptr, stream>>>(q, k, v, w1, w2, w3, lr, y,
+        batch, length, heads, dim, dh, chunk, update_first);
     return aclrtPeekAtLastError(ACL_RT_THREAD_LEVEL);
 }

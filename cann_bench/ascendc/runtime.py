@@ -144,7 +144,7 @@ def load_library() -> ctypes.CDLL:
     library.launch_quant_matmul.argtypes = [
         ctypes.c_void_p, ctypes.c_uint32, ctypes.c_void_p, ctypes.c_void_p,
         ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p,
-        ctypes.c_void_p, ctypes.c_void_p, ctypes.c_int32, ctypes.c_int32,
+        ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_int32, ctypes.c_int32,
         ctypes.c_int32, ctypes.c_bool, ctypes.c_bool, ctypes.c_bool, ctypes.c_bool,
     ]
     library.launch_quant_matmul.restype = ctypes.c_int
@@ -174,7 +174,7 @@ def load_library() -> ctypes.CDLL:
     library.launch_linear_cross_entropy.argtypes = [
         ctypes.c_void_p, ctypes.c_uint32, ctypes.c_void_p, ctypes.c_void_p,
         ctypes.c_void_p, ctypes.c_void_p, ctypes.c_int32, ctypes.c_int32,
-        ctypes.c_int32, ctypes.c_int32, ctypes.c_int32,
+        ctypes.c_int32, ctypes.c_int32, ctypes.c_int32, ctypes.c_int32,
     ]
     library.launch_linear_cross_entropy.restype = ctypes.c_int
     library.launch_conv3d_filter_grad.argtypes = [
@@ -219,10 +219,11 @@ def load_library() -> ctypes.CDLL:
     ]
     library.launch_embedding_hash_safe.restype = ctypes.c_int
     library.launch_mhc_post_grad.argtypes = [
-        ctypes.c_void_p, ctypes.c_uint32, ctypes.c_void_p, ctypes.c_void_p,
+        ctypes.c_void_p, ctypes.c_uint32,
         ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p,
-        ctypes.c_void_p, ctypes.c_void_p, ctypes.c_int32, ctypes.c_int32,
-        ctypes.c_int32, ctypes.c_int32,
+        ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p,
+        ctypes.c_void_p, ctypes.c_int32, ctypes.c_int32, ctypes.c_int32,
+        ctypes.c_int32,
     ]
     library.launch_mhc_post_grad.restype = ctypes.c_int
     library.launch_gqa.argtypes = [
@@ -304,6 +305,39 @@ def load_library() -> ctypes.CDLL:
         ctypes.c_int32, ctypes.c_int32,
     ]
     library.launch_dynamic_mx.restype = ctypes.c_int
+    library.launch_mla.argtypes = [
+        ctypes.c_void_p, ctypes.c_uint32, ctypes.c_void_p, ctypes.c_void_p,
+        ctypes.c_void_p, ctypes.c_void_p, ctypes.c_int32, ctypes.c_int32,
+        ctypes.c_int32, ctypes.c_int32, ctypes.c_int32, ctypes.c_int32,
+        ctypes.c_int32, ctypes.c_float, ctypes.c_bool,
+    ]
+    library.launch_mla.restype = ctypes.c_int
+    library.launch_flash_grad.argtypes = [
+        ctypes.c_void_p, ctypes.c_uint32, ctypes.c_void_p, ctypes.c_void_p,
+        ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p,
+        ctypes.c_void_p, ctypes.c_int32, ctypes.c_int32, ctypes.c_int32,
+        ctypes.c_int32, ctypes.c_int32, ctypes.c_int32, ctypes.c_float,
+        ctypes.c_bool,
+    ]
+    library.launch_flash_grad.restype = ctypes.c_int
+    library.launch_mla_prolog.argtypes = [
+        ctypes.c_void_p, ctypes.c_uint32,
+        ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p,
+        ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p,
+        ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p,
+        ctypes.c_void_p, ctypes.c_int32, ctypes.c_int32, ctypes.c_int32,
+        ctypes.c_int32, ctypes.c_int32, ctypes.c_int32, ctypes.c_int32,
+        ctypes.c_int32, ctypes.c_float, ctypes.c_float,
+    ]
+    library.launch_mla_prolog.restype = ctypes.c_int
+    library.launch_lact.argtypes = [
+        ctypes.c_void_p, ctypes.c_uint32, ctypes.c_void_p, ctypes.c_void_p,
+        ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p,
+        ctypes.c_void_p, ctypes.c_void_p, ctypes.c_int32, ctypes.c_int32,
+        ctypes.c_int32, ctypes.c_int32, ctypes.c_int32, ctypes.c_int32,
+        ctypes.c_bool,
+    ]
+    library.launch_lact.restype = ctypes.c_int
     gather_arguments = [
         ctypes.c_void_p, ctypes.c_uint32, ctypes.c_void_p, ctypes.c_void_p,
         ctypes.c_void_p, ctypes.c_uint32, ctypes.c_uint32,
@@ -991,7 +1025,7 @@ def launch_lstm(
     values = x.float().contiguous(); wi = weight_ih.float().contiguous(); wh = weight_hh.float().contiguous()
     bi = torch.empty(0, dtype=torch.float32, device=x.device) if bias_ih is None else bias_ih.float().contiguous()
     bh = torch.empty(0, dtype=torch.float32, device=x.device) if bias_hh is None else bias_hh.float().contiguous()
-    hs = x.shape[0] if batch_first else x.shape[1]; batch = x.shape[0] if batch_first else x.shape[1]
+    hs = x.shape[1] if batch_first else x.shape[0]; batch = x.shape[0] if batch_first else x.shape[1]
     h0v = torch.empty(0, dtype=torch.float32, device=x.device) if h0 is None else h0.float().contiguous().reshape(-1)
     c0v = torch.empty(0, dtype=torch.float32, device=x.device) if c0 is None else c0.float().contiguous().reshape(-1)
     output = torch.empty((*x.shape[:-1], hidden_size), dtype=torch.float32, device=x.device)
@@ -1122,6 +1156,53 @@ def launch_dynamic_mx(input_values, axis, round_mode, dst_type, blocksize):
     else:
         output = quantized.to(torch.float8_e5m2 if dst_type == 35 else torch.float8_e4m3fn)
     return output, scales.to(torch.float8_e8m0fnu)
+
+
+def launch_mla(q_nope, q_rope, k_nope, k_rope, value, scale, causal, layout):
+    if layout == "BNSD":
+        q_nope, q_rope, k_nope, k_rope, value = [x.permute(0, 2, 1, 3) for x in (q_nope, q_rope, k_nope, k_rope, value)]
+    q = torch.cat((q_nope, q_rope), dim=-1).float().contiguous(); k = torch.cat((k_nope, k_rope), dim=-1).float().contiguous(); v = value.float().contiguous()
+    batch, sq, nq, dquery = q.shape; sk, nkv, dvalue = k.shape[1], k.shape[2], v.shape[-1]; out = torch.empty((batch, sq, nq, dvalue), dtype=torch.float32, device=q.device)
+    status = load_library().launch_mla(stream_pointer(q), 1, q.data_ptr(), k.data_ptr(), v.data_ptr(), out.data_ptr(), batch, sq, sk, nq, nkv, dquery, dvalue, float(scale), bool(causal))
+    if status != 0: raise RuntimeError(f"Ascend C mla launch failed with status {status}")
+    out = out.to(q_nope.dtype)
+    return out.permute(0, 2, 1, 3).contiguous() if layout == "BNSD" else out.contiguous()
+
+
+def launch_flash_grad(query, key, value, dy, scale, causal, layout):
+    if layout == "TND":
+        q = query.unsqueeze(0); k = key.unsqueeze(0); v = value.unsqueeze(0); gy = dy.unsqueeze(0)
+    elif layout == "BSND":
+        q, k, v, gy = query, key, value, dy
+    else:
+        raise ValueError("native flash_grad supports TND and BSND layouts")
+    qv = q.float().contiguous(); kv = k.float().contiguous(); vv = v.float().contiguous(); gyv = gy.float().contiguous()
+    batch, sq, heads, dim = qv.shape; sk, value_dim = kv.shape[1], vv.shape[-1]
+    gq = torch.empty_like(qv); gk = torch.empty_like(kv); gv = torch.empty_like(vv)
+    status = load_library().launch_flash_grad(stream_pointer(qv), 1, qv.data_ptr(), kv.data_ptr(), vv.data_ptr(), gyv.data_ptr(), gq.data_ptr(), gk.data_ptr(), gv.data_ptr(), batch, sq, sk, heads, dim, value_dim, float(scale), bool(causal))
+    if status != 0: raise RuntimeError(f"Ascend C flash_grad launch failed with status {status}")
+    if layout == "TND":
+        return gq.squeeze(0).to(query.dtype), gk.squeeze(0).to(key.dtype), gv.squeeze(0).to(value.dtype)
+    return gq.to(query.dtype), gk.to(key.dtype), gv.to(value.dtype)
+
+
+def launch_mla_prolog(token_x, w_dq, w_uq_qr, w_uk, w_dkv_kr, gamma_cq, gamma_ckv, rope_sin, rope_cos, n_heads, eps_cq, eps_ckv):
+    tensors = [t.float().contiguous() for t in (token_x, w_dq, w_uq_qr, w_uk, w_dkv_kr, gamma_cq, gamma_ckv, rope_sin, rope_cos)]
+    x, wdq, wuq, wuk, wdkv, gcq, gckv, rs, rc = tensors
+    batch, seq, he = x.shape; hcq = wdq.shape[-1]; d = wuk.shape[1]; hckv = wuk.shape[2]; dr = rs.shape[-1]
+    query = torch.empty((batch, seq, n_heads, hckv), dtype=torch.float32, device=x.device); query_rope = torch.empty((batch, seq, n_heads, dr), dtype=torch.float32, device=x.device); ckv = torch.empty((batch, seq, hckv), dtype=torch.float32, device=x.device); k_rope = torch.empty((batch, seq, dr), dtype=torch.float32, device=x.device)
+    status = load_library().launch_mla_prolog(stream_pointer(x), 1, x.data_ptr(), wdq.data_ptr(), wuq.data_ptr(), wuk.data_ptr(), wdkv.data_ptr(), gcq.data_ptr(), gckv.data_ptr(), rs.data_ptr(), rc.data_ptr(), query.data_ptr(), query_rope.data_ptr(), ckv.data_ptr(), k_rope.data_ptr(), batch, seq, he, hcq, int(n_heads), d, hckv, dr, float(eps_cq), float(eps_ckv))
+    if status != 0: raise RuntimeError(f"Ascend C mla_prolog launch failed with status {status}")
+    return query.to(token_x.dtype), query_rope.to(token_x.dtype), ckv.to(token_x.dtype), k_rope.to(token_x.dtype)
+
+
+def launch_lact(q, k, v, w1, w2, w3, lr, chunk, use_muon, update_first):
+    tensors = [t.float().contiguous() for t in (q, k, v, w1, w2, w3, lr)]
+    qv, kv, vv, w1v, w2v, w3v, lrv = tensors
+    batch, length, heads, dim = qv.shape; dh = w1v.shape[2]; y = torch.empty_like(qv)
+    status = load_library().launch_lact(stream_pointer(qv), 1, qv.data_ptr(), kv.data_ptr(), vv.data_ptr(), w1v.data_ptr(), w2v.data_ptr(), w3v.data_ptr(), lrv.data_ptr(), y.data_ptr(), batch, length, heads, dim, dh, int(chunk), bool(update_first))
+    if status != 0: raise RuntimeError(f"Ascend C lact launch failed with status {status}")
+    return y.to(q.dtype), w1v.to(q.dtype), w2v.to(q.dtype), w3v.to(q.dtype)
 
 
 def launch_gather_dim0(input_values: torch.Tensor, indices: torch.Tensor) -> torch.Tensor:
