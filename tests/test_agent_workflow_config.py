@@ -23,6 +23,7 @@ def test_910c_workflow_configuration_is_consistent() -> None:
     assert [item["id"] for item in workflow["skills"]] == [
         "operator-workflow",
         "task-contract",
+        "task-review",
         "ascendc-environment",
         "operator-design",
         "precision-gate",
@@ -31,6 +32,10 @@ def test_910c_workflow_configuration_is_consistent() -> None:
         "delivery-gate",
         "knowledge-writer",
     ]
+    assert workflow["stages"]["task_review"]["skill"] == "task-review"
+    assert workflow["execution_order"].index("task_review") < workflow["execution_order"].index(
+        "candidate_implementation"
+    )
 
 
 def test_localized_skills_have_entrypoints_and_provenance() -> None:

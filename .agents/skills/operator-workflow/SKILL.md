@@ -35,6 +35,7 @@ by Git.
 | --- | --- | --- |
 | Environment | `ascendc-environment` | 910C environment evidence |
 | Contract | `task-contract` | validated task card |
+| Task review | `task-review` | workload, wiring, baseline, and gate review |
 | Design | `operator-design` | backend and tiling decision |
 | CPU and NPU precision | `precision` | contract and precision gates |
 | Candidate evolution | `candidate-evolution` | isolated manifest and state |
@@ -48,20 +49,22 @@ Follow `execution_order` in `config/agent_workflow.yaml`:
 
 1. Check the 910C environment and save the environment artifact.
 2. Freeze the task contract and validate the task card.
-3. Select a backend and write the design decision.
-4. Run the CPU contract gate against the PyTorch reference.
-5. Implement one candidate in an isolated worktree.
-6. Run NPU validation before measuring performance.
-7. Collect repeated timings and validate every profile report.
-8. Evaluate promotion policy and preserve a decision artifact.
-9. Run backend, build, and archive delivery checks.
-10. Write a knowledge card from completed evidence.
+3. Review workload coverage, entrypoint wiring, baseline fidelity, and gate readiness.
+4. Select a backend and write the design decision.
+5. Run the CPU contract gate against the PyTorch reference.
+6. Implement one candidate in an isolated worktree.
+7. Run NPU validation before measuring performance.
+8. Collect repeated timings and validate every profile report.
+9. Evaluate promotion policy and preserve a decision artifact.
+10. Run backend, build, and archive delivery checks.
+11. Write a knowledge card from completed evidence.
 
 ## Safety rules
 
 - Keep target hardware, CANN version, and candidate commit in every report.
 - Treat `reference_adapter` as a bring-up route, never as native coverage.
 - A skipped case is not a passing case.
+- A failed task review blocks candidate creation.
 - Unknown profile metrics are `null`, never zero.
 - Never promote a candidate with a failed compile, runtime, precision, package, or hardware-match gate.
 - Use `scripts/rollback_candidate.py` to record a discard and preserve the evidence.

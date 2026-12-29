@@ -27,3 +27,25 @@ profile:
   synchronization_wait: null
 bottleneck: unknown
 evidence_files: []
+performance_ladder:
+  unit: us
+  theoretical:
+    latency_us: null
+    basis: <measured compulsory-work floor and 910C ceiling>
+    evidence_files: []
+  reachable:
+    latency_us: null
+    basis: <theoretical floor plus unavoidable measured structural costs>
+    unavoidable_costs: []
+    evidence_files: []
+  current:
+    latency_us: null
+    basis: <stable synchronized candidate timing under the target case>
+    candidate: <candidate-id>
+    evidence_files: []
+  gap:
+    current_minus_reachable_us: null
+    attribution: []
+  stop:
+    status: open
+    reason: <what remains to measure or why the search stopped>

@@ -95,6 +95,14 @@ skills:
   entrypoint: .agents/skills/task-contract/SKILL.md
   upstream:
   - KDA:kernel-task-contract
+- id: task-review
+  provider:
+  - cannkernelbench
+  source: .agents/skills/task-review
+  role: Review workload coverage, entrypoint wiring, baseline fidelity, and gate readiness before implementation.
+  entrypoint: .agents/skills/task-review/SKILL.md
+  upstream:
+  - KDA:task-review
 - id: ascendc-environment
   provider:
   - cannkernelbench
@@ -243,6 +251,14 @@ agents:
     - docs/reports
     forbidden_paths:
     - tasks
+  task_reviewer:
+    role: Review a frozen task card and contract before design or candidate implementation.
+    skill: task-review
+    allowed_paths:
+    - .artifacts/rsi
+    forbidden_paths:
+    - tasks
+    - kernel
 stages:
   environment:
     skill: ascendc-environment
@@ -252,6 +268,10 @@ stages:
     skill: task-contract
     gate: task_contract
     output: .artifacts/rsi/<operator>/<campaign>/task_card.yaml
+  task_review:
+    skill: task-review
+    gate: task_review
+    output: .artifacts/rsi/<operator>/<campaign>/gates/task_review.json
   backend_design:
     skill: operator-design
     gate: design
@@ -287,6 +307,7 @@ stages:
 execution_order:
 - environment
 - task_contract
+- task_review
 - backend_design
 - reference_precision
 - candidate_implementation
@@ -306,6 +327,11 @@ gates:
       --input <task_card.yaml> --strict
     required: true
     evidence: task_card.validation.json
+  task_review:
+    command: python3 .agents/skills/operator-workflow/scripts/review_task_card.py
+      --input <task_card.yaml> --strict --output <task_review.json>
+    required: true
+    evidence: gates/task_review.json
   design:
     required: true
     evidence: design/decision.md
@@ -393,6 +419,7 @@ artifacts:
 required_evidence:
 - environment.json
 - task_card.yaml
+- gates/task_review.json
 - design/decision.md
 - gates/cpu_contract.json
 - gates/npu_precision.json

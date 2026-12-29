@@ -26,6 +26,19 @@
 | --- | ---: | ---: | ---: | ---: | --- |
 | `<case>` | 0.0 | 0.0 | 0.00 | 0.00 | PASS |
 
+### Performance ladder
+
+| Level | Latency us | Basis | Evidence |
+| --- | ---: | --- | --- |
+| Theoretical | 0.0 | `<measured compulsory-work floor and 910C ceiling>` | `<path>` |
+| Reachable | 0.0 | `<unavoidable measured structural costs>` | `<path>` |
+| Current | 0.0 | `<stable synchronized candidate timing>` | `<path>` |
+
+- Current minus reachable us: `0.0`
+- Gap attribution: `<named measured causes>`
+- Stop status: `open / closed_by_evidence / decision / noise_floor`
+- Stop reason: `<next measurement or evidence-based decision>`
+
 ## Decision
 
 - State: `PROMOTED` / `DISCARDED`

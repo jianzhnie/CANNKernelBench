@@ -16,6 +16,7 @@
 | 能力层 | 首选来源 | 在 CANNKernelBench 中的用途 | 复用方式 |
 |---|---|---|---|
 | 任务契约 | CANNKernelBench + KDA task contract | 固定函数签名、shape、dtype、属性、Golden、公开和隐藏测例 | 直接复用仓库已有 `tasks` |
+| 任务审查 | KDA `task-review` | 在实现前检查 workload 覆盖、入口 wiring、baseline fidelity 和门禁准备度 | 本地化为 `task-review`，在 `candidate_implementation` 前强制运行 |
 | Ascend C 环境和 API | CANNBot `ascendc-env-check`、`ascendc-docs-search`、`ascendc-api-best-practices` | 检测 910C、CANN、编译器、API 和版本限制 | 本地化为 `ascendc-environment`，绑定 910C 检查脚本 |
 | 算子设计 | CANNBot `ascendc-ops-architect`、`ascendc-tiling-design`、`ascendc-simt-tiling-design` | 生成 Host Tiling、Device Kernel、数据布局和流水方案 | 本地化为 `operator-design`，输出适配 CANNKernelBench 的设计文档 |
 | 精度验证 | CANNBot `ascendc-st-design`、`ascendc-whitebox-design`、`ascendc-precision-debug`、`ops-precision-standard` | 生成边界用例、白盒用例、误差阈值和失败诊断 | 本地化为 `precision`，接入 `golden.py` 和本项目验证脚本 |
@@ -465,9 +466,30 @@ profile:
   synchronization_wait: null
 bottleneck: <mte2|mte3|vector|cube|sync|launch|unknown>
 evidence_files: []
+performance_ladder:
+  theoretical:
+    latency_us: 1.0
+    basis: <measured compulsory-work floor and 910C ceiling>
+    evidence_files: [<path>]
+  reachable:
+    latency_us: 2.0
+    basis: <unavoidable measured structural costs>
+    unavoidable_costs: [<cost>]
+    evidence_files: [<path>]
+  current:
+    latency_us: 3.0
+    basis: <stable synchronized candidate timing>
+    candidate: <candidate-id>
+    evidence_files: [<path>]
+  gap:
+    current_minus_reachable_us: 1.0
+    attribution: [<measured cause>]
+  stop:
+    status: <open|closed_by_evidence|decision|noise_floor>
+    reason: <next measurement or evidence-based decision>
 ```
 
-未知指标必须写成 `null`，不能用 0 代替。0 表示测量结果为零，`null` 表示没有采集到证据。
+未知指标必须写成 `null`，不能用 0 代替。0 表示测量结果为零，`null` 表示没有采集到证据。严格 Profile 还要提供理论上限、可达上限和当前性能，并记录剩余差距的归因。
 
 ### 6.3 Profile 驱动的决策规则
 
@@ -508,6 +530,7 @@ CANNKernelBench/
 │       │   ├── run_contract_gate.py
 │       │   ├── run_npu_benchmark.py
 │       │   ├── summarize_profile.py
+│       │   ├── review_task_card.py
 │       │   ├── promote_candidate.py
 │       │   └── rollback_candidate.py
 │       └── tests/
@@ -525,6 +548,7 @@ CANNKernelBench/
 | 项目专属入口 | 输入 | 输出 |
 |---|---|---|
 | `task-contract` | `tasks/<level>/<op>` | `task_card.yaml`、设计约束和验证命令 |
+| `task-review` | `task_card.yaml` 和四份契约文件 | workload、入口、baseline 和精度门禁审查 |
 | `backend-router` | 算子类型、shape、目标硬件 | Ascend C / Triton / TileLang 路线建议 |
 | `ascendc-design` | `desc.md`、`proto.yaml`、Profile | Tiling、数据布局、Host/Device 设计 |
 | `precision-gate` | 候选实现和 Golden | 逐 case 精度报告、失败分类 |
@@ -538,13 +562,14 @@ CANNKernelBench/
 ```mermaid
 flowchart TD
     A[ascendc-env-check] --> B[task-contract]
-    B --> C[ascendc-ops-architect]
-    C --> D[ascendc-tiling-design]
-    D --> E[precision-gate]
-    E --> F[ops-profiling]
-    F --> G[rsi-controller]
-    G --> H[packaging-gate]
-    H --> I[knowledge-writer]
+    B --> C[task-review]
+    C --> D[ascendc-ops-architect]
+    D --> E[ascendc-tiling-design]
+    E --> F[precision-gate]
+    F --> G[ops-profiling]
+    G --> H[rsi-controller]
+    H --> I[packaging-gate]
+    I --> J[knowledge-writer]
 ```
 
 对于 Level 1 和 Level 2，可以将 `triton-op-designer` 放在 `ascendc-tiling-design` 前面，用于快速验证算法和边界。对于 Level 3–5，应先做 Ascend C、CATLASS、CANNBot-DSL 或 PyPTO 方案设计，再进入实现。
