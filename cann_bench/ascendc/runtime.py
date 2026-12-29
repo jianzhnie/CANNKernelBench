@@ -144,8 +144,9 @@ def load_library() -> ctypes.CDLL:
     library.launch_quant_matmul.argtypes = [
         ctypes.c_void_p, ctypes.c_uint32, ctypes.c_void_p, ctypes.c_void_p,
         ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p,
-        ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_int32, ctypes.c_int32,
-        ctypes.c_int32, ctypes.c_bool, ctypes.c_bool, ctypes.c_bool, ctypes.c_bool,
+        ctypes.c_void_p, ctypes.c_int32, ctypes.c_int32,
+        ctypes.c_int32, ctypes.c_int32, ctypes.c_bool, ctypes.c_bool,
+        ctypes.c_bool, ctypes.c_bool,
     ]
     library.launch_quant_matmul.restype = ctypes.c_int
     library.launch_weight_quant_matmul.argtypes = [
@@ -333,11 +334,21 @@ def load_library() -> ctypes.CDLL:
     library.launch_lact.argtypes = [
         ctypes.c_void_p, ctypes.c_uint32, ctypes.c_void_p, ctypes.c_void_p,
         ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p,
-        ctypes.c_void_p, ctypes.c_void_p, ctypes.c_int32, ctypes.c_int32,
+        ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p,
+        ctypes.c_void_p, ctypes.c_int32, ctypes.c_int32,
         ctypes.c_int32, ctypes.c_int32, ctypes.c_int32, ctypes.c_int32,
         ctypes.c_bool,
     ]
     library.launch_lact.restype = ctypes.c_int
+    library.launch_sparse_lightning.argtypes = [
+        ctypes.c_void_p, ctypes.c_uint32, ctypes.c_void_p, ctypes.c_void_p,
+        ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p,
+        ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p,
+        ctypes.c_int32, ctypes.c_int32, ctypes.c_int32, ctypes.c_int32,
+        ctypes.c_int32, ctypes.c_int32, ctypes.c_int32, ctypes.c_int32,
+        ctypes.c_float, ctypes.c_int32,
+    ]
+    library.launch_sparse_lightning.restype = ctypes.c_int
     gather_arguments = [
         ctypes.c_void_p, ctypes.c_uint32, ctypes.c_void_p, ctypes.c_void_p,
         ctypes.c_void_p, ctypes.c_uint32, ctypes.c_uint32,
@@ -1200,9 +1211,31 @@ def launch_lact(q, k, v, w1, w2, w3, lr, chunk, use_muon, update_first):
     tensors = [t.float().contiguous() for t in (q, k, v, w1, w2, w3, lr)]
     qv, kv, vv, w1v, w2v, w3v, lrv = tensors
     batch, length, heads, dim = qv.shape; dh = w1v.shape[2]; y = torch.empty_like(qv)
-    status = load_library().launch_lact(stream_pointer(qv), 1, qv.data_ptr(), kv.data_ptr(), vv.data_ptr(), w1v.data_ptr(), w2v.data_ptr(), w3v.data_ptr(), lrv.data_ptr(), y.data_ptr(), batch, length, heads, dim, dh, int(chunk), bool(update_first))
+    g1 = torch.empty_like(w1v); g2 = torch.empty_like(w2v); g3 = torch.empty_like(w3v)
+    status = load_library().launch_lact(stream_pointer(qv), 1, qv.data_ptr(), kv.data_ptr(), vv.data_ptr(), w1v.data_ptr(), w2v.data_ptr(), w3v.data_ptr(), lrv.data_ptr(), y.data_ptr(), g1.data_ptr(), g2.data_ptr(), g3.data_ptr(), batch, length, heads, dim, dh, int(chunk), bool(update_first))
     if status != 0: raise RuntimeError(f"Ascend C lact launch failed with status {status}")
     return y.to(q.dtype), w1v.to(q.dtype), w2v.to(q.dtype), w3v.to(q.dtype)
+
+
+def launch_sparse_lightning(query, key, query_index, key_index, weights, topk_index, scale, sparse_mode):
+    tensors = [t.float().contiguous() for t in (query, key, query_index, key_index, weights)]
+    qv, kv, qiv, kiv, wv = tensors
+    idx = topk_index.to(torch.int32).contiguous()
+    q_len, q_heads, q_dim = qv.shape
+    k_len, kv_heads = kv.shape[:2]
+    index_heads, index_dim = qiv.shape[1:]
+    topk = idx.shape[-1]
+    dqi = torch.empty_like(qiv); dki = torch.empty_like(kiv); dw = torch.empty_like(wv)
+    loss = torch.empty((1,), dtype=torch.float32, device=query.device)
+    status = load_library().launch_sparse_lightning(
+        stream_pointer(qv), 1, qv.data_ptr(), kv.data_ptr(), qiv.data_ptr(),
+        kiv.data_ptr(), wv.data_ptr(), idx.data_ptr(), dqi.data_ptr(),
+        dki.data_ptr(), dw.data_ptr(), loss.data_ptr(), q_len, k_len,
+        q_heads, kv_heads, index_heads, q_dim, index_dim, topk, float(scale),
+        int(sparse_mode))
+    if status != 0:
+        raise RuntimeError(f"Ascend C sparse_lightning launch failed with status {status}")
+    return dqi.to(query_index.dtype), dki.to(key_index.dtype), dw.to(weights.dtype), loss
 
 
 def launch_gather_dim0(input_values: torch.Tensor, indices: torch.Tensor) -> torch.Tensor:

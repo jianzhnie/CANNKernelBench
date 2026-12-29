@@ -5,8 +5,9 @@ import torch
 from ._runtime import compiler_available
 
 
-def gcd(first: torch.Tensor, second: torch.Tensor) -> torch.Tensor:
+def gcd(x1: torch.Tensor, x2: torch.Tensor) -> torch.Tensor:
     """Launch the Ascend C Euclidean GCD kernel element by element."""
+    first, second = x1, x2
     if first.device.type != "npu" or second.device.type != "npu":
         raise RuntimeError("Ascend C gcd require an Ascend NPU")
     if second.device != first.device:

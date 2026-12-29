@@ -8,8 +8,9 @@ from ._runtime import (
 )
 
 
-def gcd(first: torch.Tensor, second: torch.Tensor) -> torch.Tensor:
+def gcd(x1: torch.Tensor, x2: torch.Tensor) -> torch.Tensor:
     """Run a Triton Euclid reduction over broadcasted integer tensors."""
+    first, second = x1, x2
     if first.device.type != "npu":
         raise RuntimeError("Triton-Ascend GCD require an Ascend NPU")
     if triton is None:

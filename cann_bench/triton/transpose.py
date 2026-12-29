@@ -7,17 +7,17 @@ from ._runtime import (
 )
 
 
-def transpose(input: torch.Tensor, perm: list[int]) -> torch.Tensor:
+def transpose(x: torch.Tensor, perm: list[int]) -> torch.Tensor:
     """Run the tiled Triton transpose for a two-dimensional permutation."""
-    if input.device.type != "npu":
+    if x.device.type != "npu":
         raise RuntimeError("Triton-Ascend transpose require an Ascend NPU")
     if triton is None:
         raise RuntimeError("Triton-Ascend requires triton and triton.language")
-    if input.ndim != 2 or list(perm) != [1, 0]:
+    if x.ndim != 2 or list(perm) != [1, 0]:
         raise ValueError("the Triton transpose route supports only a 2D [1, 0] perm")
-    input_values = input.contiguous()
+    input_values = x.contiguous()
     rows, columns = input_values.shape
-    output = torch.empty((columns, rows), dtype=input.dtype, device=input.device)
+    output = torch.empty((columns, rows), dtype=x.dtype, device=x.device)
     block_rows = 32
     block_columns = 32
     transpose_2d_kernel[(triton.cdiv(rows, block_rows), triton.cdiv(columns, block_columns))](

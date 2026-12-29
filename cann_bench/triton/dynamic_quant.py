@@ -10,19 +10,19 @@ from ._runtime import (
 MAX_NATIVE_REDUCTION_WIDTH = 1024
 
 
-def dynamic_quant(input: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
+def dynamic_quant(x: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
     """Run a Triton per-row symmetric INT8 quantizer on an Ascend NPU."""
-    if input.device.type != "npu":
+    if x.device.type != "npu":
         raise RuntimeError("Triton-Ascend dynamic quantization require an Ascend NPU")
     if triton is None:
         raise RuntimeError("Triton-Ascend requires triton and triton.language")
-    if input.ndim < 2 or input.dtype not in (
+    if x.ndim < 2 or x.dtype not in (
         torch.float16,
         torch.bfloat16,
         torch.float32,
     ):
         raise ValueError("dynamic quantization expects a floating point matrix")
-    input_values = input.contiguous()
+    input_values = x.contiguous()
     width = input_values.shape[-1]
     row_count = input_values.numel() // width
     if row_count > MAX_CORE_DIM:
@@ -39,7 +39,7 @@ def dynamic_quant(input: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
         codes = torch.clamp(torch.round(values / scale), -128, 127).to(torch.int8)
         return codes, scale.squeeze(-1)
     codes = torch.empty_like(input_values, dtype=torch.int8)
-    scales = torch.empty(row_count, dtype=torch.float32, device=input.device)
+    scales = torch.empty(row_count, dtype=torch.float32, device=x.device)
     dynamic_quant_kernel[(row_count,)](
         input_values.reshape(-1),
         codes.reshape(-1),

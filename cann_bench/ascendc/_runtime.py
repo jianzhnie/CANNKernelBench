@@ -55,6 +55,8 @@ NATIVE_OPERATORS = (
     "lstm",
     "mla",
     "mla_prolog",
+    "lact_ttt_chunk",
+    "sparse_lightning_indexer_grad_kl_loss_enhance",
     "rms_norm",
     "roi_align",
     "scatter",

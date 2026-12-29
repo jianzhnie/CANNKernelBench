@@ -9,31 +9,31 @@ from ._runtime import (
 )
 
 
-def gather(input: torch.Tensor, index: torch.Tensor, dim: int = 0) -> torch.Tensor:
+def gather(x: torch.Tensor, index: torch.Tensor, dim: int = 0) -> torch.Tensor:
     """Run a Triton gather for matching-rank tensors with broadcastable outers."""
-    if input.device.type != "npu":
+    if x.device.type != "npu":
         raise RuntimeError("Triton-Ascend gather require an Ascend NPU")
     if triton is None:
         raise RuntimeError("Triton-Ascend requires triton and triton.language")
-    if input.ndim == 0 or index.ndim != input.ndim:
-        raise ValueError("gather input and index must have the same rank")
-    normalized_dim = dim if dim >= 0 else input.ndim + dim
-    if normalized_dim < 0 or normalized_dim >= input.ndim:
+    if x.ndim == 0 or index.ndim != x.ndim:
+        raise ValueError("gather x and index must have the same rank")
+    normalized_dim = dim if dim >= 0 else x.ndim + dim
+    if normalized_dim < 0 or normalized_dim >= x.ndim:
         raise ValueError("dim is out of range")
     if index.dtype not in (torch.int8, torch.int32, torch.int64):
         raise ValueError("gather index must be int8, int32, or int64")
-    canonical_input = input.movedim(normalized_dim, -1).contiguous()
+    canonical_input = x.movedim(normalized_dim, -1).contiguous()
     canonical_index = index.movedim(normalized_dim, -1).contiguous()
     input_outer_shape = canonical_input.shape[:-1]
     index_outer_shape = canonical_index.shape[:-1]
-    if any(index_outer_shape[axis] > input_outer_shape[axis] for axis in range(input.ndim - 1)):
-        raise ValueError("index outer dimensions must fit within input dimensions")
+    if any(index_outer_shape[axis] > input_outer_shape[axis] for axis in range(x.ndim - 1)):
+        raise ValueError("index outer dimensions must fit within x dimensions")
     index_width = canonical_index.shape[-1]
     if index_width == 0:
-        return torch.empty_like(canonical_index, dtype=input.dtype).movedim(-1, normalized_dim)
+        return torch.empty_like(canonical_index, dtype=x.dtype).movedim(-1, normalized_dim)
     element_count = canonical_index.numel()
-    output = torch.empty_like(canonical_index, dtype=input.dtype)
-    outer_rank = input.ndim - 1
+    output = torch.empty_like(canonical_index, dtype=x.dtype)
+    outer_rank = x.ndim - 1
     if outer_rank > MAX_GATHER_OUTER_RANK:
         raise ValueError("gather rank exceeds the Triton implementation limit")
     index_outer_shape = [int(size) for size in index_outer_shape]
@@ -64,7 +64,7 @@ def gather(input: torch.Tensor, index: torch.Tensor, dim: int = 0) -> torch.Tens
         output,
         element_count,
         index_width,
-        RANK=input.ndim,
+        RANK=x.ndim,
         **kernel_constants,
         BLOCK_SIZE=TRITON_BLOCK_SIZE,
     )

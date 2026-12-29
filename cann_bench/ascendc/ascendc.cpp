@@ -1217,6 +1217,20 @@ __aicore__ inline float cann_bench_log_approx(float z) {
     return series + ((float)exponent - 127.0f) * 0.69314718056f;
 }
 
+__aicore__ inline float cann_bench_sparse_exp(float z) {
+    if (z < -20.0f) return 0.0f;
+    if (z > 20.0f) z = 20.0f;
+    const float inv_ln2 = 1.4426950409f;
+    int32_t e = (int32_t)(z * inv_ln2);
+    float r = z - (float)e * 0.69314718056f;
+    float p = 1.0f + r * (1.0f + r * (0.5f + r * (0.1666666667f +
+        r * (0.0416666667f + r * (0.0083333333f + r * (0.0013888889f +
+        r * (0.0001984127f + r * (0.0000248016f + r * 0.0000027557f))))))));
+    int32_t bits = (e + 127) << 23;
+    float two_e = *reinterpret_cast<float *>(&bits);
+    return p * two_e;
+}
+
 extern "C" [[bisheng::core_ratio(0, 1)]] __global__ __aicore__
 void cann_bench_cross_entropy_f32(GM_ADDR input, GM_ADDR target, GM_ADDR output,
                                   int32_t rows, int32_t classes,
@@ -2483,30 +2497,176 @@ extern "C" int launch_mla_prolog(void* stream, uint32_t grid, uint8_t* token_x,
 
 extern "C" [[bisheng::core_ratio(0, 1)]] __global__ __aicore__
 void cann_bench_lact(GM_ADDR q, GM_ADDR k, GM_ADDR v, GM_ADDR w1, GM_ADDR w2,
-    GM_ADDR w3, GM_ADDR lr, GM_ADDR y, int32_t batch, int32_t length,
+    GM_ADDR w3, GM_ADDR lr, GM_ADDR y, GM_ADDR g1, GM_ADDR g2, GM_ADDR g3,
+    int32_t batch, int32_t length,
     int32_t heads, int32_t dim, int32_t dh, int32_t chunk, bool update_first) {
     if ASCEND_IS_AIC { return; }
-    auto qv = reinterpret_cast<__gm__ float *>(q); auto kv = reinterpret_cast<__gm__ float *>(k); auto vv = reinterpret_cast<__gm__ float *>(v); auto w1v = reinterpret_cast<__gm__ float *>(w1); auto w2v = reinterpret_cast<__gm__ float *>(w2); auto w3v = reinterpret_cast<__gm__ float *>(w3); auto lv = reinterpret_cast<__gm__ float *>(lr); auto yv = reinterpret_cast<__gm__ float *>(y);
+    auto qv = reinterpret_cast<__gm__ float *>(q); auto kv = reinterpret_cast<__gm__ float *>(k); auto vv = reinterpret_cast<__gm__ float *>(v); auto w1v = reinterpret_cast<__gm__ float *>(w1); auto w2v = reinterpret_cast<__gm__ float *>(w2); auto w3v = reinterpret_cast<__gm__ float *>(w3); auto lv = reinterpret_cast<__gm__ float *>(lr); auto yv = reinterpret_cast<__gm__ float *>(y); auto g1v = reinterpret_cast<__gm__ float *>(g1); auto g2v = reinterpret_cast<__gm__ float *>(g2); auto g3v = reinterpret_cast<__gm__ float *>(g3);
     for (int32_t b = 0; b < batch; ++b) for (int32_t h = 0; h < heads; ++h) {
         int64_t w1base = ((int64_t)b * heads + h) * dh * dim; int64_t w2base = ((int64_t)b * heads + h) * dim * dh; int64_t w3base = w1base;
         for (int32_t s = 0; s < length; s += chunk) { int32_t e = s + chunk < length ? s + chunk : length;
-            if (update_first) {
-                for (int32_t dho = 0; dho < dh; ++dho) for (int32_t d = 0; d < dim; ++d) { float g = 0.0f; for (int32_t t = s; t < e; ++t) { int64_t kt = ((int64_t)b * length + t) * heads * dim + h * dim; float kn = 0.0f; for (int32_t z = 0; z < dim; ++z) kn += kv[kt + z] * kv[kt + z]; float kval = kv[kt + d] / sqrt(kn + 1.0e-6f); float h1 = 0.0f; for (int32_t z = 0; z < dim; ++z) h1 += (kv[kt + z] / sqrt(kn + 1.0e-6f)) * w1v[w1base + dho * dim + z]; float h3 = 0.0f; for (int32_t z = 0; z < dim; ++z) h3 += (kv[kt + z] / sqrt(kn + 1.0e-6f)) * w3v[w3base + dho * dim + z]; float sig = 1.0f / (1.0f + cann_bench_exp_approx(-h1)); float du = 0.0f; for (int32_t o = 0; o < dim; ++o) { float dout = -lv[((int64_t)b * length + t) * heads + h] * vv[((int64_t)b * length + t) * heads * dim + h * dim + o]; du += dout * w2v[w2base + o * dh + dho]; } g += du * h3 * (sig * (1.0f + h1 * (1.0f - sig))) * kval; } w1v[w1base + dho * dim + d] -= g; }
-                for (int32_t d = 0; d < dim; ++d) for (int32_t dho = 0; dho < dh; ++dho) { float g = 0.0f; for (int32_t t = s; t < e; ++t) { int64_t kt = ((int64_t)b * length + t) * heads * dim + h * dim; float kn = 0.0f; for (int32_t z = 0; z < dim; ++z) kn += kv[kt + z] * kv[kt + z]; float h1 = 0.0f, h3 = 0.0f; for (int32_t z = 0; z < dim; ++z) { float kval = kv[kt + z] / sqrt(kn + 1.0e-6f); h1 += kval * w1v[w1base + dho * dim + z]; h3 += kval * w3v[w3base + dho * dim + z]; } float sig = 1.0f / (1.0f + cann_bench_exp_approx(-h1)); float su = h1 * sig; float du = 0.0f; for (int32_t o = 0; o < dim; ++o) du += (-lv[((int64_t)b * length + t) * heads + h] * vv[((int64_t)b * length + t) * heads * dim + h * dim + o]) * w2v[w2base + o * dh + dho]; g += du * su * (kv[kt + d] / sqrt(kn + 1.0e-6f)); } w3v[w3base + dho * dim + d] -= g; }
-            }
-            for (int32_t d = 0; d < dim; ++d) for (int32_t dho = 0; dho < dh; ++dho) { float g = 0.0f; for (int32_t t = s; t < e; ++t) { int64_t kt = ((int64_t)b * length + t) * heads * dim + h * dim; float kn = 0.0f; for (int32_t z = 0; z < dim; ++z) kn += kv[kt + z] * kv[kt + z]; float h1 = 0.0f, h3 = 0.0f; for (int32_t z = 0; z < dim; ++z) { float kval = kv[kt + z] / sqrt(kn + 1.0e-6f); h1 += kval * w1v[w1base + dho * dim + z]; h3 += kval * w3v[w3base + dho * dim + z]; } float su = h1 / (1.0f + cann_bench_exp_approx(-h1)); float dout = -lv[((int64_t)b * length + t) * heads + h] * vv[((int64_t)b * length + t) * heads * dim + h * dim + d]; float du = 0.0f; for (int32_t o = 0; o < dim; ++o) du += (-lv[((int64_t)b * length + t) * heads + h] * vv[((int64_t)b * length + t) * heads * dim + h * dim + o]) * w2v[w2base + o * dh + dho]; g += dout * su * h3; } w2v[w2base + d * dh + dho] -= g; }
+            if (!update_first) for (int32_t t = s; t < e; ++t) for (int32_t d = 0; d < dim; ++d) { int64_t qt = ((int64_t)b * length + t) * heads * dim + h * dim; float qn = 0.0f; for (int32_t z = 0; z < dim; ++z) qn += qv[qt + z] * qv[qt + z]; float out = 0.0f; for (int32_t dho = 0; dho < dh; ++dho) { float h1 = 0.0f, h3 = 0.0f; for (int32_t z = 0; z < dim; ++z) { float qval = qv[qt + z] / sqrt(qn + 1.0e-6f); h1 += qval * w1v[w1base + dho * dim + z]; h3 += qval * w3v[w3base + dho * dim + z]; } out += w2v[w2base + d * dh + dho] * (h1 / (1.0f + cann_bench_exp_approx(-h1))) * h3; } yv[((int64_t)b * length + t) * heads * dim + h * dim + d] = out; }
+            for (int32_t dho = 0; dho < dh; ++dho) for (int32_t d = 0; d < dim; ++d) { float grad = 0.0f; for (int32_t t = s; t < e; ++t) { int64_t kt = ((int64_t)b * length + t) * heads * dim + h * dim; float kn = 0.0f; for (int32_t z = 0; z < dim; ++z) kn += kv[kt + z] * kv[kt + z]; float h1 = 0.0f, h3 = 0.0f; for (int32_t z = 0; z < dim; ++z) { float kval = kv[kt + z] / sqrt(kn + 1.0e-6f); h1 += kval * w1v[w1base + dho * dim + z]; h3 += kval * w3v[w3base + dho * dim + z]; } float sig = 1.0f / (1.0f + cann_bench_exp_approx(-h1)); float du = 0.0f; for (int32_t o = 0; o < dim; ++o) du += (-lv[((int64_t)b * length + t) * heads + h] * vv[((int64_t)b * length + t) * heads * dim + h * dim + o]) * w2v[w2base + o * dh + dho]; grad += du * h3 * (sig * (1.0f + h1 * (1.0f - sig))) * (kv[kt + d] / sqrt(kn + 1.0e-6f)); } g1v[w1base + dho * dim + d] = grad; }
+            for (int32_t dho = 0; dho < dh; ++dho) for (int32_t d = 0; d < dim; ++d) { float grad = 0.0f; for (int32_t t = s; t < e; ++t) { int64_t kt = ((int64_t)b * length + t) * heads * dim + h * dim; float kn = 0.0f; for (int32_t z = 0; z < dim; ++z) kn += kv[kt + z] * kv[kt + z]; float h1 = 0.0f, h3 = 0.0f; for (int32_t z = 0; z < dim; ++z) { float kval = kv[kt + z] / sqrt(kn + 1.0e-6f); h1 += kval * w1v[w1base + dho * dim + z]; h3 += kval * w3v[w3base + dho * dim + z]; } float sig = 1.0f / (1.0f + cann_bench_exp_approx(-h1)); float du = 0.0f; for (int32_t o = 0; o < dim; ++o) du += (-lv[((int64_t)b * length + t) * heads + h] * vv[((int64_t)b * length + t) * heads * dim + h * dim + o]) * w2v[w2base + o * dh + dho]; grad += du * (h1 * sig) * (kv[kt + d] / sqrt(kn + 1.0e-6f)); } g3v[w3base + dho * dim + d] = grad; }
+            for (int32_t d = 0; d < dim; ++d) for (int32_t dho = 0; dho < dh; ++dho) { float grad = 0.0f; for (int32_t t = s; t < e; ++t) { int64_t kt = ((int64_t)b * length + t) * heads * dim + h * dim; float kn = 0.0f; for (int32_t z = 0; z < dim; ++z) kn += kv[kt + z] * kv[kt + z]; float h1 = 0.0f, h3 = 0.0f; for (int32_t z = 0; z < dim; ++z) { float kval = kv[kt + z] / sqrt(kn + 1.0e-6f); h1 += kval * w1v[w1base + dho * dim + z]; h3 += kval * w3v[w3base + dho * dim + z]; } float su = h1 / (1.0f + cann_bench_exp_approx(-h1)); float dout = -lv[((int64_t)b * length + t) * heads + h] * vv[((int64_t)b * length + t) * heads * dim + h * dim + d]; grad += dout * su * h3; } g2v[w2base + d * dh + dho] = grad; }
+            for (int32_t dho = 0; dho < dh; ++dho) for (int32_t d = 0; d < dim; ++d) { w1v[w1base + dho * dim + d] -= g1v[w1base + dho * dim + d]; w3v[w3base + dho * dim + d] -= g3v[w3base + dho * dim + d]; }
+            for (int32_t d = 0; d < dim; ++d) for (int32_t dho = 0; dho < dh; ++dho) w2v[w2base + d * dh + dho] -= g2v[w2base + d * dh + dho];
             for (int32_t dho = 0; dho < dh; ++dho) { float n1 = 0.0f, n3 = 0.0f; for (int32_t d = 0; d < dim; ++d) { n1 += w1v[w1base + dho * dim + d] * w1v[w1base + dho * dim + d]; n3 += w3v[w3base + dho * dim + d] * w3v[w3base + dho * dim + d]; } float i1 = 1.0f / (sqrt(n1) + 1.0e-6f), i3 = 1.0f / (sqrt(n3) + 1.0e-6f); for (int32_t d = 0; d < dim; ++d) { w1v[w1base + dho * dim + d] *= i1; w3v[w3base + dho * dim + d] *= i3; } }
             for (int32_t d = 0; d < dim; ++d) { float n = 0.0f; for (int32_t dho = 0; dho < dh; ++dho) n += w2v[w2base + d * dh + dho] * w2v[w2base + d * dh + dho]; float inv = 1.0f / (sqrt(n) + 1.0e-6f); for (int32_t dho = 0; dho < dh; ++dho) w2v[w2base + d * dh + dho] *= inv; }
-            for (int32_t t = s; t < e; ++t) for (int32_t d = 0; d < dim; ++d) { int64_t qt = ((int64_t)b * length + t) * heads * dim + h * dim; float qn = 0.0f; for (int32_t z = 0; z < dim; ++z) qn += qv[qt + z] * qv[qt + z]; float out = 0.0f; for (int32_t dho = 0; dho < dh; ++dho) { float h1 = 0.0f, h3 = 0.0f; for (int32_t z = 0; z < dim; ++z) { float qval = qv[qt + z] / sqrt(qn + 1.0e-6f); h1 += qval * w1v[w1base + dho * dim + z]; h3 += qval * w3v[w3base + dho * dim + z]; } out += w2v[w2base + d * dh + dho] * (h1 / (1.0f + cann_bench_exp_approx(-h1))) * h3; } yv[((int64_t)b * length + t) * heads * dim + h * dim + d] = out; }
+            if (update_first) for (int32_t t = s; t < e; ++t) for (int32_t d = 0; d < dim; ++d) { int64_t qt = ((int64_t)b * length + t) * heads * dim + h * dim; float qn = 0.0f; for (int32_t z = 0; z < dim; ++z) qn += qv[qt + z] * qv[qt + z]; float out = 0.0f; for (int32_t dho = 0; dho < dh; ++dho) { float h1 = 0.0f, h3 = 0.0f; for (int32_t z = 0; z < dim; ++z) { float qval = qv[qt + z] / sqrt(qn + 1.0e-6f); h1 += qval * w1v[w1base + dho * dim + z]; h3 += qval * w3v[w3base + dho * dim + z]; } out += w2v[w2base + d * dh + dho] * (h1 / (1.0f + cann_bench_exp_approx(-h1))) * h3; } yv[((int64_t)b * length + t) * heads * dim + h * dim + d] = out; }
         }
     }
 }
 
 extern "C" int launch_lact(void* stream, uint32_t grid, uint8_t* q, uint8_t* k,
     uint8_t* v, uint8_t* w1, uint8_t* w2, uint8_t* w3, uint8_t* lr, uint8_t* y,
+    uint8_t* g1, uint8_t* g2, uint8_t* g3,
     int32_t batch, int32_t length, int32_t heads, int32_t dim, int32_t dh,
     int32_t chunk, bool update_first) {
-    cann_bench_lact<<<grid, nullptr, stream>>>(q, k, v, w1, w2, w3, lr, y,
+    cann_bench_lact<<<grid, nullptr, stream>>>(q, k, v, w1, w2, w3, lr, y, g1, g2, g3,
         batch, length, heads, dim, dh, chunk, update_first);
+    return aclrtPeekAtLastError(ACL_RT_THREAD_LEVEL);
+}
+
+extern "C" [[bisheng::core_ratio(0, 1)]] __global__ __aicore__
+void cann_bench_sparse_lightning(GM_ADDR query, GM_ADDR key, GM_ADDR query_index,
+    GM_ADDR key_index, GM_ADDR weights, GM_ADDR topk_index, GM_ADDR d_query_index,
+    GM_ADDR d_key_index, GM_ADDR d_weights, GM_ADDR loss, int32_t q_len,
+    int32_t k_len, int32_t q_heads, int32_t kv_heads, int32_t index_heads,
+    int32_t q_dim, int32_t index_dim, int32_t topk, float scale, int32_t sparse_mode) {
+    if ASCEND_IS_AIC { return; }
+    auto qv = reinterpret_cast<__gm__ float *>(query);
+    auto kv = reinterpret_cast<__gm__ float *>(key);
+    auto qiv = reinterpret_cast<__gm__ float *>(query_index);
+    auto kiv = reinterpret_cast<__gm__ float *>(key_index);
+    auto wv = reinterpret_cast<__gm__ float *>(weights);
+    auto idxv = reinterpret_cast<__gm__ int32_t *>(topk_index);
+    auto dqv = reinterpret_cast<__gm__ float *>(d_query_index);
+    auto dkv = reinterpret_cast<__gm__ float *>(d_key_index);
+    auto dwv = reinterpret_cast<__gm__ float *>(d_weights);
+    auto lv = reinterpret_cast<__gm__ float *>(loss);
+    int32_t q_group = q_heads / kv_heads;
+    int32_t i_group = index_heads / kv_heads;
+    int64_t q_total = (int64_t)q_len * q_heads * q_dim;
+    int64_t k_total = (int64_t)k_len * kv_heads * q_dim;
+    int64_t qi_total = (int64_t)q_len * index_heads * index_dim;
+    int64_t ki_total = (int64_t)k_len * kv_heads * index_dim;
+    int64_t w_total = (int64_t)q_len * index_heads;
+    for (int64_t i = 0; i < qi_total; ++i) dqv[i] = 0.0f;
+    for (int64_t i = 0; i < ki_total; ++i) dkv[i] = 0.0f;
+    for (int64_t i = 0; i < w_total; ++i) dwv[i] = 0.0f;
+    lv[0] = 0.0f;
+    for (int32_t s = 0; s < q_len; ++s) {
+        int32_t threshold = k_len - q_len + s + 1;
+        for (int32_t h = 0; h < kv_heads; ++h) {
+            int32_t valid_count = 0;
+            for (int32_t j = 0; j < topk; ++j) {
+                int32_t raw = idxv[((int64_t)s * kv_heads + h) * topk + j];
+                if (raw >= 0 && raw < k_len) ++valid_count;
+            }
+            if (valid_count == 0) continue;
+            float p_sum[256];
+            float importance[256];
+            float pred[256];
+            if (topk > 256) continue;
+            for (int32_t j = 0; j < topk; ++j) { p_sum[j] = 0.0f; importance[j] = 0.0f; pred[j] = 0.0f; }
+            for (int32_t qh = 0; qh < q_group; ++qh) {
+                float score_max = -3.4e38f;
+                for (int32_t j = 0; j < topk; ++j) {
+                    int32_t raw = idxv[((int64_t)s * kv_heads + h) * topk + j];
+                    if (raw < 0 || raw >= k_len) continue;
+                    float score = 0.0f;
+                    for (int32_t d = 0; d < q_dim; ++d) score += qv[((int64_t)s * q_heads + h * q_group + qh) * q_dim + d] * kv[((int64_t)raw * kv_heads + h) * q_dim + d];
+                    score *= scale;
+                    if (sparse_mode == 3 && raw >= threshold) score = -40000.0f;
+                    if (score > score_max) score_max = score;
+                }
+                float score_sum = 0.0f;
+                for (int32_t j = 0; j < topk; ++j) {
+                    int32_t raw = idxv[((int64_t)s * kv_heads + h) * topk + j];
+                    if (raw < 0 || raw >= k_len) continue;
+                    float score = 0.0f;
+                    for (int32_t d = 0; d < q_dim; ++d) score += qv[((int64_t)s * q_heads + h * q_group + qh) * q_dim + d] * kv[((int64_t)raw * kv_heads + h) * q_dim + d];
+                    score *= scale;
+                    if (sparse_mode == 3 && raw >= threshold) score = -40000.0f;
+                    score_sum += cann_bench_sparse_exp(score - score_max);
+                }
+                if (score_sum > 0.0f) for (int32_t j = 0; j < topk; ++j) {
+                    int32_t raw = idxv[((int64_t)s * kv_heads + h) * topk + j];
+                    if (raw < 0 || raw >= k_len) continue;
+                    float score = 0.0f;
+                    for (int32_t d = 0; d < q_dim; ++d) score += qv[((int64_t)s * q_heads + h * q_group + qh) * q_dim + d] * kv[((int64_t)raw * kv_heads + h) * q_dim + d];
+                    score *= scale;
+                    if (sparse_mode == 3 && raw >= threshold) score = -40000.0f;
+                    p_sum[j] += cann_bench_sparse_exp(score - score_max) / score_sum / (float)q_group;
+                }
+            }
+            float pred_max = -3.4e38f;
+            for (int32_t j = 0; j < topk; ++j) {
+                int32_t raw = idxv[((int64_t)s * kv_heads + h) * topk + j];
+                if (raw < 0 || raw >= k_len) continue;
+                float imp = 0.0f;
+                for (int32_t ih = 0; ih < i_group; ++ih) {
+                    float dot = 0.0f;
+                    for (int32_t d = 0; d < index_dim; ++d) dot += qiv[((int64_t)s * index_heads + h * i_group + ih) * index_dim + d] * kiv[((int64_t)raw * kv_heads + h) * index_dim + d];
+                    if (dot > 0.0f) imp += dot * wv[(int64_t)s * index_heads + h * i_group + ih];
+                }
+                importance[j] = imp;
+                if (imp > pred_max) pred_max = imp;
+            }
+            float pred_sum = 0.0f;
+            for (int32_t j = 0; j < topk; ++j) {
+                int32_t raw = idxv[((int64_t)s * kv_heads + h) * topk + j];
+                if (raw < 0 || raw >= k_len) continue;
+                pred_sum += cann_bench_sparse_exp(importance[j] - pred_max);
+            }
+            for (int32_t j = 0; j < topk; ++j) {
+                int32_t raw = idxv[((int64_t)s * kv_heads + h) * topk + j];
+                bool valid = raw >= 0 && raw < k_len;
+                if (valid && pred_sum > 0.0f) pred[j] = cann_bench_sparse_exp(importance[j] - pred_max) / pred_sum;
+                float ps = p_sum[j] > 1.0e-8f ? p_sum[j] : 1.0e-8f;
+                float prs = pred[j] > 1.0e-8f ? pred[j] : 1.0e-8f;
+                if (valid) lv[0] += ps * (cann_bench_log_approx(ps) - cann_bench_log_approx(prs));
+            }
+            float active_sum = 0.0f;
+            for (int32_t j = 0; j < topk; ++j) {
+                int32_t raw = idxv[((int64_t)s * kv_heads + h) * topk + j];
+                bool valid = raw >= 0 && raw < k_len;
+                float ps = p_sum[j] > 1.0e-8f ? p_sum[j] : 1.0e-8f;
+                if (valid && pred[j] >= 1.0e-8f) active_sum += ps;
+            }
+            for (int32_t j = 0; j < topk; ++j) {
+                int32_t raw = idxv[((int64_t)s * kv_heads + h) * topk + j];
+                bool valid = raw >= 0 && raw < k_len;
+                if (!valid) continue;
+                float ps = p_sum[j] > 1.0e-8f ? p_sum[j] : 1.0e-8f;
+                float active = pred[j] >= 1.0e-8f ? ps : 0.0f;
+                float ds = pred[j] * active_sum - active;
+                for (int32_t ih = 0; ih < i_group; ++ih) {
+                    int64_t qi_base = ((int64_t)s * index_heads + h * i_group + ih) * index_dim;
+                    int64_t ki_base = ((int64_t)raw * kv_heads + h) * index_dim;
+                    float dot = 0.0f;
+                    for (int32_t d = 0; d < index_dim; ++d) dot += qiv[qi_base + d] * kiv[ki_base + d];
+                    float positive = dot > 0.0f ? dot : 0.0f;
+                    dwv[(int64_t)s * index_heads + h * i_group + ih] += positive * ds;
+                    if (positive == 0.0f) continue;
+                    for (int32_t d = 0; d < index_dim; ++d) dqv[qi_base + d] += ds * wv[(int64_t)s * index_heads + h * i_group + ih] * kiv[ki_base + d];
+                    for (int32_t d = 0; d < index_dim; ++d) dkv[ki_base + d] += ds * wv[(int64_t)s * index_heads + h * i_group + ih] * qiv[qi_base + d];
+                }
+            }
+        }
+    }
+}
+
+extern "C" int launch_sparse_lightning(void* stream, uint32_t grid, uint8_t* query,
+    uint8_t* key, uint8_t* query_index, uint8_t* key_index, uint8_t* weights,
+    uint8_t* topk_index, uint8_t* d_query_index, uint8_t* d_key_index,
+    uint8_t* d_weights, uint8_t* loss, int32_t q_len, int32_t k_len,
+    int32_t q_heads, int32_t kv_heads, int32_t index_heads, int32_t q_dim,
+    int32_t index_dim, int32_t topk, float scale, int32_t sparse_mode) {
+    cann_bench_sparse_lightning<<<grid, nullptr, stream>>>(query, key, query_index,
+        key_index, weights, topk_index, d_query_index, d_key_index, d_weights,
+        loss, q_len, k_len, q_heads, kv_heads, index_heads, q_dim, index_dim,
+        topk, scale, sparse_mode);
     return aclrtPeekAtLastError(ACL_RT_THREAD_LEVEL);
 }

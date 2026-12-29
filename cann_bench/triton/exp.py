@@ -11,22 +11,22 @@ from ._runtime import (
 
 
 def exp(
-    input: torch.Tensor,
+    x: torch.Tensor,
     base: float = -1.0,
     scale: float = 1.0,
     shift: float = 0.0,
 ) -> torch.Tensor:
     """Compute the generalized exponential with a standalone Triton kernel."""
-    if input.device.type != "npu":
+    if x.device.type != "npu":
         raise RuntimeError("Triton-Ascend level 1 operators require an Ascend NPU")
     if triton is None:
         raise RuntimeError("Triton-Ascend requires triton and triton.language")
-    if input.dtype == torch.bfloat16:
+    if x.dtype == torch.bfloat16:
         raise RuntimeError("Triton cummin bfloat16 is disabled for index determinism")
-    input_values = input.contiguous().reshape(-1)
+    input_values = x.contiguous().reshape(-1)
     output = torch.empty_like(input_values)
     if input_values.numel() == 0:
-        return output.reshape(input.shape)
+        return output.reshape(x.shape)
     base_log = 1.0 if base <= 0 else math.log(base)
     alpha = float(scale) * base_log
     beta = float(shift) * base_log
@@ -49,7 +49,7 @@ def exp(
         BETA=beta,
         MODE=mode,
     )
-    return output.reshape(input.shape)
+    return output.reshape(x.shape)
 
 
 __all__ = ["exp"]

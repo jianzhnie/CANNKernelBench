@@ -8,18 +8,18 @@ from ._runtime import (
 )
 
 
-def softmax(input: torch.Tensor, dim: int = -1) -> torch.Tensor:
+def softmax(x: torch.Tensor, dim: int = -1) -> torch.Tensor:
     """Run a standalone Triton softmax kernel on the selected dimension."""
-    if input.device.type != "npu":
+    if x.device.type != "npu":
         raise RuntimeError("Triton-Ascend softmax require an Ascend NPU")
     if triton is None:
         raise RuntimeError("Triton-Ascend requires triton and triton.language")
-    if input.dtype not in (torch.float16, torch.bfloat16, torch.float32):
-        raise ValueError("input dtype must be float16, bfloat16, or float32")
-    normalized_dim = dim if dim >= 0 else input.ndim + dim
-    if normalized_dim < 0 or normalized_dim >= input.ndim:
+    if x.dtype not in (torch.float16, torch.bfloat16, torch.float32):
+        raise ValueError("x dtype must be float16, bfloat16, or float32")
+    normalized_dim = dim if dim >= 0 else x.ndim + dim
+    if normalized_dim < 0 or normalized_dim >= x.ndim:
         raise ValueError("dim is out of range")
-    canonical = input.movedim(normalized_dim, -1).contiguous()
+    canonical = x.movedim(normalized_dim, -1).contiguous()
     width = canonical.shape[-1]
     if width == 0:
         return canonical.movedim(-1, normalized_dim)
