@@ -6,15 +6,15 @@
 
 | 项目 | 记录 |
 | --- | --- |
-| 代码 commit | `a3d0ff3f6653b0df0f52ff4fc4f4b98a5fcb8e9102b4033ac4f84451b972d40e` |
-| 生成时工作区 | dirty，包含未提交的代码、测试和文档修改 |
-| `git diff HEAD -- kernel tools/packaging` SHA256 | `09593e750f9a6c00484e7e2c03f7a7973440b9621b381ffca37b8110a2bee323` |
+| 代码 commit | `405bf60745784960cd8344e42efe604d83291c22a78b04ffac5d32e26af7871b` |
+| 生成时工作区 | packaged source clean，报告文件可在生成后单独更新 |
+| `git diff HEAD -- kernel tools/packaging` SHA256 | `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855` |
 | 目标镜像 | `hyper-parallel-npu:cann9.1.0-torch214` |
 | CANN | `9.1.0` |
 | Python | `3.12.13` |
 | 硬件 | Ascend910 / AArch64 |
 
-归档以当前工作区快照生成。由于工作区在 `a3d0ff3` 之后仍有修改，复现时需要同时使用该 commit 和上表的 diff SHA256。
+归档以 `405bf60745784960cd8344e42efe604d83291c22a78b04ffac5d32e26af7871b` 的打包源代码生成。报告文件在归档生成后可以单独更新，归档中的 `kernel` 源码、构建元数据和 README 与该 commit 一致。
 
 ## 版本化归档
 
@@ -22,9 +22,9 @@
 
 | 后端 | wheel 版本 | 归档 | SHA256 | CANN 9.1 构建验证 |
 | --- | --- | --- | --- | --- |
-| Ascend C | `1.0.2+ascendc.a3d0ff3` | [`cannbench-ascendc-1.0.2+ascendc.a3d0ff3.zip`](../../.artifacts/submission_results/zip/cannbench-ascendc-1.0.2%2Bascendc.a3d0ff3.zip) | `305a3001c69cd0cd4bf0a2d9120304ed70c8ba2ab9497959d51b359bfd1bf06e` | 通过，生成 `cann_bench-1.0.2+ascendc.a3d0ff3-py3-none-any.whl` |
-| TileLang | `1.0.2+tilelang.a3d0ff3` | [`cannbench-tilelang-1.0.2+tilelang.a3d0ff3.zip`](../../.artifacts/submission_results/zip/cannbench-tilelang-1.0.2%2Btilelang.a3d0ff3.zip) | `9311f9e07dedbd7b8094be83b57f025b23ca172dea021a2ad4d13fa377e221a4` | 通过，生成 `cann_bench-1.0.2+tilelang.a3d0ff3-py3-none-any.whl` |
-| Triton-Ascend | `1.0.2+triton.a3d0ff3` | [`cannbench-triton-1.0.2+triton.a3d0ff3.zip`](../../.artifacts/submission_results/zip/cannbench-triton-1.0.2%2Btriton.a3d0ff3.zip) | `25865fc6f3db5dbccab726aee1b1c134f7b491377b913624b96e0da5d47ac5cd` | 通过，生成 `cann_bench-1.0.2+triton.a3d0ff3-py3-none-any.whl` |
+| Ascend C | `1.0.2+ascendc.405bf60` | [`cannbench-ascendc-1.0.2+ascendc.405bf60.zip`](../../.artifacts/submission_results/zip/cannbench-ascendc-1.0.2%2Bascendc.405bf60.zip) | `c73f20886a40f23036b82d02fa7a48b29eb2ebf9410eeb2621f0b8b5fd4f83c4` | 通过，生成 `cann_bench-1.0.2+ascendc.405bf60-py3-none-any.whl` |
+| TileLang | `1.0.2+tilelang.405bf60` | [`cannbench-tilelang-1.0.2+tilelang.405bf60.zip`](../../.artifacts/submission_results/zip/cannbench-tilelang-1.0.2%2Btilelang.405bf60.zip) | `579b3f459baf69b15731bf9a1754cea93377b492d94b06a61e254c93b8482d6f` | 通过，生成 `cann_bench-1.0.2+tilelang.405bf60-py3-none-any.whl` |
+| Triton-Ascend | `1.0.2+triton.405bf60` | [`cannbench-triton-1.0.2+triton.405bf60.zip`](../../.artifacts/submission_results/zip/cannbench-triton-1.0.2%2Btriton.405bf60.zip) | `08e7a3883e08ac3a6011447e256c6a7318a870cd0691061e3ef60ffb29e2ba57` | 通过，生成 `cann_bench-1.0.2+triton.405bf60-py3-none-any.whl` |
 
 归档还通过了 ZIP 安全检查和基于 `tasks/*/proto.yaml` 的公开参数名预检。预检专门避免把后端模块之外的 `torch` 参考实现误当成提交入口。
 
