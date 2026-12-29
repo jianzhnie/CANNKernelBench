@@ -14,15 +14,15 @@ from typing import Literal
 
 import torch
 
-from cann_bench.torch.elementwise import exp as exp_raw
-from cann_bench.torch.elementwise import swi_glu_raw
-from cann_bench.torch.reductions import (
+from kernel.torch.elementwise import exp as exp_raw
+from kernel.torch.elementwise import swi_glu_raw
+from kernel.torch.reductions import (
     dynamic_quant as dynamic_quant_raw,
 )
-from cann_bench.torch.reductions import (
+from kernel.torch.reductions import (
     rms_norm as rms_norm_raw,
 )
-from cann_bench.torch.reductions import (
+from kernel.torch.reductions import (
     softmax as softmax_raw,
 )
 
@@ -42,18 +42,18 @@ ROUTES = (
     Route("raw_pytorch", None),
     Route(
         "torch_npu",
-        "cann_bench.torch_npu",
+        "kernel.torch_npu",
     ),
     Route(
-        "ascendc", "cann_bench.ascendc"
+        "ascendc", "kernel.ascendc"
     ),
     Route(
         "tilelang",
-        "cann_bench.tilelang",
+        "kernel.tilelang",
     ),
     Route(
         "triton_ascend",
-        "cann_bench.triton",
+        "kernel.triton",
     ),
 )
 

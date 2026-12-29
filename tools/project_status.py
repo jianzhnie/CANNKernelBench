@@ -19,8 +19,8 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
 
-from cann_bench._operator_catalog import ALL_OPERATORS, LEVELS, OPERATORS_BY_LEVEL
-from cann_bench._operator_modules import OPERATOR_MODULES
+from kernel._operator_catalog import ALL_OPERATORS, LEVELS, OPERATORS_BY_LEVEL
+from kernel._operator_modules import OPERATOR_MODULES
 
 BACKEND_LABELS = {
     "ascendc": "Ascend C",
@@ -53,7 +53,7 @@ class ProjectStatus:
 
 
 def _task_names(root: Path) -> dict[str, set[str]]:
-    task_root = root / "official-tasks"
+    task_root = root / "tasks"
     return {
         level: {
             path.name
@@ -85,7 +85,7 @@ def collect_status(root: Path | None = None) -> ProjectStatus:
         {
             module_name
             for module_name in OPERATOR_MODULES.values()
-            if not (root / "cann_bench" / "torch" / f"{module_name}.py").is_file()
+            if not (root / "kernel" / "torch" / f"{module_name}.py").is_file()
         }
     )
     if missing_modules:
@@ -94,7 +94,7 @@ def collect_status(root: Path | None = None) -> ProjectStatus:
         missing = sorted(catalog_set - task_catalog)
         extra = sorted(task_catalog - catalog_set)
         if missing:
-            issues.append(f"tasks missing from official-tasks: {', '.join(missing)}")
+            issues.append(f"operators missing from tasks: {', '.join(missing)}")
         if extra:
             issues.append(f"unknown task directories: {', '.join(extra)}")
     for level in LEVELS:
@@ -103,7 +103,7 @@ def collect_status(root: Path | None = None) -> ProjectStatus:
 
     backend_entrypoints: dict[str, int] = {}
     for backend in BACKEND_LABELS:
-        backend_root = root / "cann_bench" / backend
+        backend_root = root / "kernel" / backend
         backend_entrypoints[backend] = (
             sum(
                 1
@@ -114,7 +114,7 @@ def collect_status(root: Path | None = None) -> ProjectStatus:
             else 0
         )
         if not backend_root.is_dir():
-            issues.append(f"missing backend directory: cann_bench/{backend}")
+            issues.append(f"missing backend directory: kernel/{backend}")
 
     return ProjectStatus(
         operator_count=len(ALL_OPERATORS),

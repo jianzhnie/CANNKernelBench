@@ -38,7 +38,7 @@ CLI 页面生成脚本时可以配置以下字段：
 | 配置项 | 说明 |
 |---|---|
 | 评测集 | 选择目标 Benchmark，脚本中对应 `benchmark_slug` |
-| 目标硬件 | 当前页面支持 `910C`、`950PR`、`950DT`，默认选择 `910C` |
+| 目标硬件 | 从 `/api/meta/runners` 返回的在线硬件中选择，不要把历史默认值写死 |
 | 提交标签 | 写入 `job_tag`，用于标记本次运行 |
 | 团队聚合码 | 写入 `aggregation_token`，用于榜单方案聚合 |
 | 私有提交 | 写入 `is_private=true`，启用后提交不在公开页面展示 |
@@ -56,6 +56,14 @@ export CANN_BENCH_TOKEN='cnb_...'
 export CANN_BENCH_AGGREGATION_TOKEN='your-aggregation-token'
 ```
 
+提交工具也可以直接从环境文件加载这两个变量。环境文件只应保存在本机或 CI Secret 中，不能提交到 Git。
+
+```bash
+set -a
+source /secure/path/cannbench.env
+set +a
+```
+
 提交脚本会检查 Token 和聚合码是否为空。任一未设置时会直接退出，不会发起请求。
 
 ### 4.2 提交 ZIP
@@ -70,17 +78,89 @@ export CANN_BENCH_AGGREGATION_TOKEN='your-aggregation-token'
 
 ## 5. 提交脚本
 
-### 5.1 用法
+### 5.1 推荐用法
 
 ```bash
-bash benchsite-submit.sh [submission.zip] [benchmark_slug]
+python3 -m tools.packaging.build_submission_archive \
+  --backend triton \
+  --package-version '1.0.2+triton.<commit>' \
+  --output /tmp/cannbench-triton.zip
+
+python3 -m tools.packaging.submit_platform \
+  /tmp/cannbench-triton.zip \
+  --operators exp,swi_glu,apply_rotary_pos_emb \
+  --aggregation-token-env CANN_BENCH_AGGREGATION_TOKEN \
+  --target-hardware 910c \
+  --implementation-language triton_ascend \
+  --job-tag CANNKernelBench-Triton \
+  --wait \
+  --run-dir /tmp/cannbench-runs/triton
 ```
 
-- 第一个参数是提交 ZIP，默认值为 `submission.zip`。
-- 第二个参数是评测集 slug，可覆盖脚本生成时选择的默认值。
-- 运行前必须导出 `CANN_BENCH_TOKEN`。
+该工具会在上传前检查 ZIP 根目录、符号链接、构建产物、公开接口、算子名称和本地 `proto.yaml` 参数名，然后读取当前 Benchmark 版本、在线 Runner 与剩余额度。参数名检查可以在消耗提交额度前发现 `x` 与 `input` 这类关键字不一致。`--wait` 会轮询到终态，并把 `submission.json`、`job.json`、`logs.json`、`results.json` 和 `artifacts.json` 保存到 `--run-dir`。
 
-### 5.2 请求内容
+选中算子会消耗对应数量的提交额度。先提交少量原生算子验证环境，再按剩余额度分批提交。工具默认不强制私有提交，首次验证可以增加 `--is-private`。
+
+### 5.2 按后端生成提交包
+
+打包器会把本地 `kernel/` 转换为归档中的 `cann_bench/`，重写 `cann_bench/__init__.py` 只暴露所选后端的实现，并同步改写 wheel 元数据和 `build.sh` 的产物匹配规则。这样平台的接口发现、wheel 名称和提交语言保持一致。
+
+| 后端 | 打包参数 | `implementation_language` | 目标环境要求 |
+|---|---|---|---|
+| Ascend C | `--backend ascendc` | `ascendc` | CANN、`bisheng` 和目标 NPU |
+| TileLang | `--backend tilelang` | `tilelang` | CANN、TileLang-Ascend 和目标 NPU |
+| Triton-Ascend | `--backend triton` | `triton_ascend` | CANN、Triton-Ascend 和目标 NPU |
+
+Ascend C 示例：
+
+```bash
+python3 -m tools.packaging.build_submission_archive \
+  --backend ascendc \
+  --output /tmp/cannbench-ascendc.zip
+python3 -m tools.packaging.submit_platform \
+  /tmp/cannbench-ascendc.zip \
+  --operators exp,swi_glu,gcd,arg_max \
+  --implementation-language ascendc \
+  --aggregation-token-env CANN_BENCH_AGGREGATION_TOKEN \
+  --job-tag CANNKernelBench-AscendC \
+  --wait
+```
+
+TileLang 示例：
+
+```bash
+python3 -m tools.packaging.build_submission_archive \
+  --backend tilelang \
+  --output /tmp/cannbench-tilelang.zip
+python3 -m tools.packaging.submit_platform \
+  /tmp/cannbench-tilelang.zip \
+  --operators exp,swi_glu,rms_norm,softmax,transpose \
+  --implementation-language tilelang \
+  --aggregation-token-env CANN_BENCH_AGGREGATION_TOKEN \
+  --job-tag CANNKernelBench-TileLang \
+  --wait
+```
+
+Triton-Ascend 示例：
+
+```bash
+python3 -m tools.packaging.build_submission_archive \
+  --backend triton \
+  --output /tmp/cannbench-triton.zip
+python3 -m tools.packaging.submit_platform \
+  /tmp/cannbench-triton.zip \
+  --operators exp,swi_glu,apply_rotary_pos_emb \
+  --implementation-language triton_ascend \
+  --aggregation-token-env CANN_BENCH_AGGREGATION_TOKEN \
+  --job-tag CANNKernelBench-Triton \
+  --wait
+```
+
+`selected_operators` 应优先填写对应后端的 `NATIVE_OPERATORS`。需要提交参考适配路径时，必须先确认该后端在目标 Runner 上的行为和性能符合预期。可以使用 `python3 -m tools.benchmarks.backend_matrix --json` 查看当前后端覆盖状态。
+
+需要长期保存归档时，把 `--output` 指向 `.artifacts` 并使用包含短 commit 的 `--package-version`。例如 `1.0.2+tilelang.a3d0ff3`。归档 SHA256、源码 commit、Job ID 和得分统一记录到 [平台提交与版本记录](../reports/platform_submissions.md)。
+
+### 5.3 请求内容
 
 脚本向以下接口发起 `POST` 请求：
 
@@ -95,7 +175,10 @@ POST https://cannbench.com/api/submissions
 | `file` | 提交 ZIP |
 | `source` | 固定为 `cli` |
 | `benchmark_slug` | 评测集 slug |
+| `benchmark_version` | 当前 API 返回的可接受版本 |
 | `target_hardware` | 目标硬件，例如 `910c` |
+| `implementation_language` | 后端枚举，例如 `ascendc`、`tilelang` 或 `triton_ascend` |
+| `selected_operators` | JSON 字符串，例如 `["exp"]` |
 | `job_tag` | 本次评测标签 |
 | `aggregation_token` | 榜单方案聚合码 |
 | `is_private` | 是否私有提交 |
@@ -106,7 +189,7 @@ POST https://cannbench.com/api/submissions
 Authorization: Bearer $CANN_BENCH_TOKEN
 ```
 
-### 5.3 可直接修改的提交脚本模板
+### 5.4 手工 `curl` 模板
 
 ```bash
 #!/usr/bin/env bash
@@ -124,7 +207,9 @@ BENCHSITE_URL='https://cannbench.com'
 SUBMISSION_ZIP="${1:-submission.zip}"
 DEFAULT_BENCHMARK_SLUG='official-tasks'
 BENCHMARK_SLUG="${2:-$DEFAULT_BENCHMARK_SLUG}"
-TARGET_HARDWARE='910c'
+TARGET_HARDWARE="${TARGET_HARDWARE:?请先设置当前在线硬件，例如 910c}"
+IMPLEMENTATION_LANGUAGE="${IMPLEMENTATION_LANGUAGE:?请先设置后端枚举，例如 triton_ascend}"
+SELECTED_OPERATORS="${SELECTED_OPERATORS:?请先设置 JSON 算子列表，例如 [\"exp\"]}"
 JOB_TAG='Agent CLI'
 AGGREGATION_TOKEN="${CANN_BENCH_AGGREGATION_TOKEN:-}"
 PRIVATE_SUBMISSION=false
@@ -157,7 +242,10 @@ http_status="$(curl -sS -o "$response_file" -w "%{http_code}" \
   -F "file=@${SUBMISSION_ZIP}" \
   -F "source=cli" \
   -F "benchmark_slug=${BENCHMARK_SLUG}" \
+  -F "benchmark_version=${BENCHMARK_VERSION:?请先设置当前可接受版本}" \
   -F "target_hardware=${TARGET_HARDWARE}" \
+  -F "implementation_language=${IMPLEMENTATION_LANGUAGE}" \
+  -F "selected_operators=${SELECTED_OPERATORS}" \
   -F "job_tag=${JOB_TAG}" \
   -F "aggregation_token=${AGGREGATION_TOKEN}" \
   -F "is_private=${PRIVATE_SUBMISSION}")"
@@ -171,27 +259,32 @@ fi
 cat "$response_file"
 ```
 
-脚本成功后，响应中会包含任务 ID。记录该 `job_id`，后续轮询脚本需要使用它。
+脚本成功后，响应中会包含任务 ID。记录该 `job_id`，或改用 `submit_platform --wait` 自动轮询。
 
-页面生成的完整脚本在 HTTP 非 2xx 时还会尝试解析 JSON 响应中的 `detail`、`message`、`msg` 和 `loc` 字段，并输出带字段位置的错误信息。上面的模板保留了提交逻辑，错误分支使用原始响应输出，便于作为最小化脚本模板使用。
+手工模板只用于排查 API 字段问题。日常提交应优先使用仓库内的 `tools.packaging.submit_platform`，避免遗漏版本、额度和 ZIP 安全检查。
 
-## 6. 结果轮询脚本
+## 6. 结果轮询
 
-### 6.1 用法
+### 6.1 推荐用法
 
 ```bash
-bash benchsite-results.sh <job_id>
+python3 -m tools.packaging.submit_platform \
+  /tmp/cannbench-triton.zip \
+  --operators exp,swi_glu \
+  --aggregation-token-env CANN_BENCH_AGGREGATION_TOKEN \
+  --wait \
+  --run-dir /tmp/cannbench-runs/triton
 ```
 
-页面生成的完整脚本会：
+`submit_platform` 会：
 
 1. 每 10 秒请求一次任务状态。
-2. 将任务摘要保存为 `benchsite-results/<job_id>/job.json`。
+2. 将任务摘要保存为 `--run-dir/job.json`。
 3. 任务结束后保存日志到 `logs.json`。
 4. 保存评测产物索引到 `artifacts.json`。
-5. 打印得分、通过用例数、算子数量和各算子结果。
+5. 返回非零退出码表示任务不是 `succeeded`。
 
-页面生成的完整脚本还会打印当前阶段、失败阶段、失败状态、错误码、错误消息，以及每个算子的用例数、得分和 speedup。
+脚本不把 Token 写入结果文件。平台返回的完整 JSON 仍可能包含账户元数据，运行目录必须保持在 Git 忽略路径中。
 
 ### 6.2 任务状态接口
 
@@ -227,56 +320,6 @@ cancelled
 failed
 ```
 
-### 6.4 可直接使用的轮询脚本模板
-
-以下精简模板保留轮询、落盘与终态判断，省略了页面完整脚本末尾的得分与算子结果打印：
-
-```bash
-#!/usr/bin/env bash
-set -euo pipefail
-
-if [[ -z "${CANN_BENCH_TOKEN:-}" ]]; then
-  echo "CANN_BENCH_TOKEN is unset or empty." >&2
-  exit 1
-fi
-
-BENCHSITE_URL='https://cannbench.com'
-JOB_ID="${1:-}"
-
-if [[ -z "$JOB_ID" ]]; then
-  echo "usage: $0 <job_id>" >&2
-  exit 1
-fi
-
-OUT_DIR="benchsite-results/$JOB_ID"
-mkdir -p "$OUT_DIR"
-auth_header=(-H "Authorization: Bearer ${CANN_BENCH_TOKEN}")
-
-api_get() {
-  curl -fsS "${auth_header[@]}" "${BENCHSITE_URL%/}/api/$1"
-}
-
-echo "tracking $JOB_ID"
-while true; do
-  job_json="$(api_get "jobs/$JOB_ID")"
-  printf '%s\n' "$job_json" > "$OUT_DIR/job.json"
-  status="$(python3 -c 'import json,sys; print(json.load(sys.stdin)["job"]["status"])' <<<"$job_json")"
-  echo "status=$status"
-
-  case "$status" in
-    succeeded|validation_failed|prepare_failed|compile_failed|correctness_failed|performance_failed|archive_failed|timed_out|infra_error|canceled|cancelled|failed)
-      break
-      ;;
-  esac
-  sleep 10
-done
-
-api_get "jobs/$JOB_ID/logs" > "$OUT_DIR/logs.json" || true
-api_get "jobs/$JOB_ID/artifacts" > "$OUT_DIR/artifacts.json" || true
-
-echo "saved: $OUT_DIR"
-```
-
 ## 7. 失败处理与排查
 
 ### 7.1 Token 未设置
@@ -305,7 +348,9 @@ submission zip not found: <path>
 
 ```bash
 ls -lh submission.zip
-bash benchsite-submit.sh submission.zip official-tasks
+python3 -m tools.packaging.submit_platform submission.zip \
+  --operators exp \
+  --aggregation-token-env CANN_BENCH_AGGREGATION_TOKEN
 ```
 
 ### 7.3 HTTP 非 2xx
@@ -343,9 +388,7 @@ bash benchsite-submit.sh submission.zip official-tasks
 ```text
 构建提交工程
   → 检查 build.sh 和 ZIP 布局
-  → 执行 benchsite-submit.sh
-  → 提取 job_id
-  → 执行 benchsite-results.sh
+  → 执行 tools.packaging.submit_platform --wait
   → 归档 job.json、logs.json、artifacts.json
   → 根据最终状态和得分决定流水线结果
 ```

@@ -12,17 +12,17 @@
 cannbench_level1_level2_baseline-0.1.0-py3-none-any.whl
 ```
 
-Runner 需要在 `dist/` 中发现名称匹配 `cann_bench*.whl` 的 wheel。修复后的工程使用以下包名和构建方式：
+Runner 需要在 `dist/` 中发现名称匹配 `cann_bench*.whl` 的 wheel。仓库本地使用 `kernel`，打包器会把提交归档转换为平台要求的 `cann_bench` 包名和目录：
 
 ```text
 cann_bench-1.0.0-py3-none-any.whl
 ```
 
-这次修复后的包在目标镜像中完成了构建、安装和接口导入，平台也完成了 compile、correctness、performance 和 archive 四个阶段。
+修复后的包已经在目标镜像中完成构建、安装和接口导入。此前的平台批次在正确性阶段失败，详见本文末尾的平台记录，当前修复后的归档尚未重新消耗平台额度评测。
 
 ## 2. 提交包的固定布局
 
-Triton-Ascend 和 TileLang 的精简工程采用下面的 ZIP 根目录布局。Ascend C 工程可以增加 CMake 和 C++ 文件，但下面三个入口仍然需要保留。
+三个后端都使用同一组平台入口。打包时应选择一个后端，避免把其他后端的实现和依赖混入接口发现与安全扫描。
 
 ```text
 submission/
@@ -30,18 +30,38 @@ submission/
 ├── setup.py
 └── cann_bench/
     ├── __init__.py
-    ├── <operator>.py
-    ├── ascendc/               # Ascend C route
-    ├── tilelang/              # TileLang-Ascend route
-    ├── torch_npu/             # torch_npu route
-    └── triton/                # Triton-Ascend route
+    ├── <operator>.py          # 由 __init__.py 导出的后端入口
+    ├── ascendc/               # 仅 Ascend C 包保留
+    ├── tilelang/              # 仅 TileLang 包保留
+    └── triton/                # 仅 Triton-Ascend 包保留
 ```
 
 ZIP 根目录需要直接包含 `build.sh`、`setup.py` 和 `cann_bench/`。使用一层公共外层目录也可以由网站归一化，但直接根目录更容易排查。
 
-### 2.1 `setup.py` 的包名
+仓库打包器提供三种后端模式：
 
-包名必须是 `cann_bench`，这样 Runner 才能发现标准 wheel 名称。
+```bash
+python3 -m tools.packaging.build_submission_archive --backend ascendc --output /tmp/ascendc.zip
+python3 -m tools.packaging.build_submission_archive --backend tilelang --output /tmp/tilelang.zip
+python3 -m tools.packaging.build_submission_archive --backend triton --output /tmp/triton.zip
+```
+
+需要保留可追溯版本时，为每个后端显式设置独立的 wheel 版本，并把归档放入 `.artifacts`：
+
+```bash
+python3 -m tools.packaging.build_submission_archive \
+  --backend ascendc \
+  --package-version '1.0.2+ascendc.<commit>' \
+  --output '.artifacts/cannbench-ascendc-<version>.zip'
+```
+
+`<commit>` 使用源码 commit 的短哈希，`<version>` 只使用符合 PEP 440 的版本字符串。版本、归档 SHA256、平台 Job ID 和得分应记录到 [平台提交与版本记录](../reports/platform_submissions.md)。
+
+对应的提交语言必须分别填写 `ascendc`、`tilelang` 和 `triton_ascend`。平台版本、硬件、算子选择和额度由 `tools.packaging.submit_platform` 在上传前动态校验。
+
+### 2.1 `setup.py` 的提交包名
+
+仓库源码包名是 `kernel`，平台提交归档中的 distribution name 必须是 `cann_bench`，这样 Runner 才能发现标准 wheel 名称。不要直接上传仓库根目录，应使用 `tools.packaging.build_submission_archive` 生成归档。
 
 ```python
 from setuptools import find_packages, setup
@@ -73,10 +93,10 @@ test "$wheel_count" -eq 1
 
 ### 2.3 公开接口
 
-选中的算子必须从 `cann_bench/__init__.py` 导出。以 Exp 为例：
+选中的算子必须从归档中的 `cann_bench/__init__.py` 导出。以 Exp 为例：
 
 ```python
-from .elementwise import exp
+from .triton import exp
 
 __all__ = ["exp"]
 ```
@@ -121,10 +141,10 @@ Token 只放在环境变量或安全存储中，不写入文档、源码、ZIP �
 每个算子在本地都要读取以下文件：
 
 ```text
-official-tasks/<level>/<operator>/desc.md
-official-tasks/<level>/<operator>/proto.yaml
-official-tasks/<level>/<operator>/cases.yaml
-official-tasks/<level>/<operator>/golden.py
+tasks/<level>/<operator>/desc.md
+tasks/<level>/<operator>/proto.yaml
+tasks/<level>/<operator>/cases.yaml
+tasks/<level>/<operator>/golden.py
 ```
 
 逐项核对函数签名、属性默认值、dtype、shape、边界分支、误差阈值和所有公开测例。`selected_operators` 只能使用当前 Benchmark 中的正式函数名。
@@ -140,7 +160,7 @@ bash -n submission/build.sh
 python3 -m compileall -q submission/cann_bench
 ```
 
-仓库级修改还要按当前 `AGENTS.md` 执行 `ruff`、`pytest` 和 `pre-commit` 要求。CANNBench 专属代码、测试和打包工具保持在 `cann_bench/` 与 `tools/` 下。
+仓库级修改还要按当前 `AGENTS.md` 执行 `ruff`、`pytest` 和 `pre-commit` 要求。CANNBench 专属代码、测试和打包工具保持在 `kernel/` 与 `tools/` 下。
 
 ### 4.2 目标镜像构建检查
 
@@ -194,9 +214,19 @@ NPU 启动或重试前必须重新读取共享超节点规则，并执行其中�
 
 正确性检查需要覆盖所有公开测例和边界 shape，并使用独立 PyTorch 参考。性能检查需要预热、同步 NPU、分离编译和计时阶段，避免把异步执行时间当成算子耗时。
 
+不同后端还要确认对应的 Runner 依赖：
+
+| 后端 | 上传前本地检查 | 常见失败原因 |
+|---|---|---|
+| Ascend C | `ASCEND_HOME_PATH`、`bisheng`、`kernel/ascendc/ascendc.cpp` 和 NPU 编译 smoke | SoC 编译参数、CANN 头文件路径或动态库不匹配 |
+| TileLang | `import tilelang`、`import tilelang.language` 和一个最小 NPU JIT 调用 | TileLang 版本、PassConfig 或缓存目录不兼容 |
+| Triton-Ascend | `import triton`、`import triton.language` 和一个最小 Triton JIT 调用 | Triton-Ascend 版本、编译缓存或 launch grid 不兼容 |
+
+平台只会在目标 Runner 中执行后端依赖检查。宿主机能够构建 wheel 不能替代上述 NPU smoke。
+
 ## 5. CLI 提交模板
 
-下面的字段与当前 Web 提交表单保持一致。`implementation_language` 使用 `triton_ascend`，不要填写 `triton`。`selected_operators` 是 JSON 字符串，不能写成裸字符串 `exp`。
+下面的字段与当前 Web 提交表单保持一致。`implementation_language` 必须与实际后端一致，Ascend C 使用 `ascendc`，TileLang 使用 `tilelang`，Triton-Ascend 使用 `triton_ascend`。`selected_operators` 是 JSON 字符串，不能写成裸字符串 `exp`。
 
 ```bash
 #!/usr/bin/env bash
@@ -204,22 +234,18 @@ set -euo pipefail
 
 : "${CANN_BENCH_TOKEN:?请先设置 CANN_BENCH_TOKEN}"
 
-curl -fsS \
-  -X POST https://cannbench.com/api/submissions \
-  -H "Authorization: Bearer ${CANN_BENCH_TOKEN}" \
-  -F "file=@/tmp/submission.zip" \
-  -F "source=cli" \
-  -F "benchmark_slug=official-tasks" \
-  -F "benchmark_version=2.1.1" \
-  -F "target_hardware=910c" \
-  -F "implementation_language=triton_ascend" \
-  -F "selected_operators=[\"exp\"]" \
-  -F "job_tag=cannbench-exp-validation" \
-  -F "aggregation_token=${CANN_BENCH_AGGREGATION_TOKEN}" \
-  -F "is_private=true"
+python3 -m tools.packaging.submit_platform \
+  /tmp/submission.zip \
+  --operators exp \
+  --aggregation-token-env CANN_BENCH_AGGREGATION_TOKEN \
+  --target-hardware 910c \
+  --implementation-language triton_ascend \
+  --job-tag cannbench-exp-validation \
+  --is-private \
+  --wait
 ```
 
-提交前把示例版本、硬件、算子、标签和聚合码替换成当前 API 返回的值。首次验证建议使用私有提交。提交响应中的 `job.id`、`submission.id`、`content_hash` 和额度信息要保存到 Git 忽略的运行目录。
+提交前先用 `--backend ascendc|tilelang|triton` 生成对应 ZIP，再把示例中的算子和硬件替换成当前 API 返回的值。首次验证建议使用 `--is-private`。提交响应中的 `job.id`、`submission.id`、`content_hash` 和额度信息会保存到 Git 忽略的运行目录。
 
 如果服务返回 `WEB-SUBMIT-003 selected_operators: invalid JSON`，检查 multipart 字段是否是 `["exp"]` 这种 JSON 字符串。若服务返回 `invalid implementation_language`，使用页面提供的枚举值，例如 `triton_ascend`、`tilelang`、`ascendc`、`mixed` 或 `other`。
 
@@ -278,7 +304,7 @@ curl -fsS -H "Authorization: Bearer ${CANN_BENCH_TOKEN}" \
 | 网站返回 `WEB-ZIP-*` | ZIP 根目录、路径、扩展名、符号链接和大小 | 从干净临时目录重建 ZIP |
 | `invalid implementation_language` | 字段枚举值 | 使用 `triton_ascend`、`tilelang`、`ascendc`、`mixed` 或 `other` |
 | `WEB-SUBMIT-003 ... invalid JSON` | `selected_operators` 的 multipart 内容 | 使用 `["exp"]`，不要使用 `exp` |
-| `compile_rc_1` 且日志生成了 wheel | wheel 名称、`build.sh` 返回码和安装导入 | 将 distribution name 改为 `cann_bench`，用 `pip wheel` 并检查 `dist/cann_bench*.whl` |
+| `compile_rc_1` 且日志生成了 wheel | wheel 名称、`build.sh` 返回码和安装导入 | 将归档 distribution name 改为 `cann_bench`，用 `pip wheel` 并检查 `dist/cann_bench*.whl` |
 | `compile_failed` 且没有 wheel | Python、setuptools、wheel、CANN 依赖和构建脚本 | 在目标镜像中重现 `bash build.sh` |
 | `correctness_failed` | schema、dtype、shape、边界分支和独立参考 | 逐测例对照 `golden.py`，修复接口或数值路径 |
 | `performance_failed` | NPU 同步、预热、编译缓存和主机调度 | 分离编译与计时，确认所有计时点同步 |
@@ -313,7 +339,7 @@ curl -fsS -H "Authorization: Bearer ${CANN_BENCH_TOKEN}" \
 └── artifacts.json
 ```
 
-这些文件用于复盘，不应提交到 Git。本仓库与主仓库运行时隔离，CANNBench 代码、测试和打包工具全部放在 `cann_bench/` 与 `tools/`。主仓库提交前执行：
+这些文件用于复盘，不应提交到 Git。本仓库与主仓库运行时隔离，CANNBench 代码、测试和打包工具全部放在 `kernel/` 与 `tools/`。主仓库提交前执行：
 
 ```bash
 git status --short
@@ -328,7 +354,7 @@ git ls-files | grep -E '\.(csv|json|log)$' || true
 - [ ] 已读取当前 `AGENTS.md` 和共享超节点规则。
 - [ ] 已重新查询 Benchmark 版本、目标硬件、Runner 和额度。
 - [ ] ZIP 根目录包含 `build.sh`、`setup.py` 和 `cann_bench/`。
-- [ ] `setup.py` 的 distribution name 是 `cann_bench`。
+- [ ] 归档 `setup.py` 的 distribution name 是 `cann_bench`。
 - [ ] `build.sh` 使用 `pip wheel` 并验证唯一的 `dist/cann_bench*.whl`。
 - [ ] wheel 已在目标镜像中安装，并成功导入精确的公开签名。
 - [ ] `tools.packaging.verify_submission_archive` 和 `unzip -t` 全部通过。

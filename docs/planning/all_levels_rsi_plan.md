@@ -1,6 +1,6 @@
 # 全等级 CANNBench 算子和 RSI 迭代计划
 
-本文用于跟踪 Level 1 到 Level 5 的 standalone CANNBench 开发。任务契约仍以 `official-tasks/<level>/<operator>/` 下的 `desc.md`、`proto.yaml`、`cases.yaml` 和 `golden.py` 为准。
+本文用于跟踪 Level 1 到 Level 5 的 standalone CANNBench 开发。任务契约仍以 `tasks/<level>/<operator>/` 下的 `desc.md`、`proto.yaml`、`cases.yaml` 和 `golden.py` 为准。
 
 文中的测试数量、平台 Job 和耗时属于记录时的历史快照。它们用于复盘和排期，
 不代表当前工作树或线上平台状态，新的结论必须附带重新运行的命令输出。
@@ -9,9 +9,9 @@
 
 - 任务目录共 60 个算子，覆盖 Level 1 到 Level 5。
 - 当前交付目标是按照 CANNBench `official-tasks` 2.1.1 的真实评分配置，使本地评分总分超过 10,000，并使同一聚合方案的平台总分超过 8,000。平台 Job 返回的 `overall_score`、`perf_metric`、`score_weight_profile`、精度通过数和每算子分数是唯一有效证据。
-- `cann_bench/` 已导出 60 个正式函数名。
+- `kernel/` 已导出 60 个正式函数名。
 - Level 3、Level 4 和 Level 5 已将官方 PyTorch 参考实现复制到 standalone 包内，运行时不读取主仓库源文件。
-- 提交包使用 `cann_bench` distribution name，并由 `build.sh` 检查唯一的 `dist/cann_bench*.whl`。
+- 仓库源码使用 `kernel`，平台归档由打包器转换为 `cann_bench` distribution，并由 `build.sh` 检查唯一的 `dist/cann_bench*.whl`。
 - ZIP 结构、skill 规则和压缩完整性已通过本地检查。
 - 历史目录中保留一轮 NPU 全等级 smoke 结果，但当前按 CPU-only 指令开发和验证，没有申请新的 NPU 资源，也没有把 CPU 结果当作平台分数。
 - 历史 CPU 容器回归记录为 21 个测试通过。该轮全量 CPU 对拍在 5M 元素上限下检查 696 个官方 case，696 个全部通过，504 个超限 case 明确跳过。Exp 的 NPU 分支保持 Triton-Ascend 路由，RMSNorm 使用显式平方、均值、`rsqrt` 和缩放，避免平台安全 guard 禁止的高层 helper。
@@ -110,7 +110,7 @@
 - 契约门禁：签名、属性、输出结构、dtype 和 shape 与 `proto.yaml` 完全一致。
 - 精度门禁：所有公开 case 对独立 PyTorch 参考通过，包含非对齐和边界输入。
 - 性能门禁：计时前后同步 NPU，warmup 与 measured iterations 分离，保留 per-case latency。
-- 包门禁：`build.sh` 返回零，唯一 wheel 名称匹配 `cann_bench*.whl`，安装后精确导入公开签名。
+- 包门禁：`build_submission_archive` 生成归档，`build.sh` 返回零，唯一 wheel 名称匹配 `cann_bench*.whl`，安装后精确导入公开签名。
 - 归档门禁：ZIP 不包含 build cache、旧 wheel、egg-info、CSV、JSON、日志、profiling 文件或凭据。
 - 交付门禁：只把 `succeeded` 任务作为成功，compile、correctness、performance 和 archive 状态分开记录。
 

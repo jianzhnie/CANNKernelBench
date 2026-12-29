@@ -29,7 +29,7 @@ python3 -m tools.benchmarks.backend_matrix --strict  # 完成门禁
 
 ## NPU 精度证据
 
-从 `official-tasks` 加载 golden、`cann_bench` 加载候选，比较前同步 NPU。
+从 `tasks` 加载 golden、`kernel` 加载候选，比较前同步 NPU。
 
 ```bash
 docker exec hyper-parallel-cann9.1-env bash -lc \

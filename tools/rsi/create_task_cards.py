@@ -27,7 +27,7 @@ def contract_digest(contract_root: Path) -> str:
 
 
 def operator_modules() -> dict[str, str]:
-    source = (ROOT / "cann_bench" / "_operator_modules.py").read_text(encoding="utf-8")
+    source = (ROOT / "kernel" / "_operator_modules.py").read_text(encoding="utf-8")
     module = ast.parse(source)
     for node in module.body:
         if isinstance(node, ast.Assign) and any(
@@ -45,7 +45,7 @@ def task_card(
     output_root: Path,
 ) -> dict[str, Any]:
     level = operator_level(operator)
-    contract_root = ROOT / "official-tasks" / level / operator
+    contract_root = ROOT / "tasks" / level / operator
     route = workflow["backends"]["routing"][level]
     module = modules[operator]
     card = {
@@ -55,7 +55,7 @@ def task_card(
         "target_hardware": "910c",
         "soc": "Ascend910C",
         "contract": {
-            "root": f"official-tasks/{level}/{operator}",
+            "root": f"tasks/{level}/{operator}",
             "files": CONTRACT_FILES,
             "content_sha256": contract_digest(contract_root),
         },
@@ -67,7 +67,7 @@ def task_card(
             "reason": "Generated from config/agent_workflow.yaml routing",
         },
         "reference": {
-            "module": f"cann_bench/torch/{module}.py",
+            "module": f"kernel/torch/{module}.py",
             "entry": operator,
         },
         "validation": {
@@ -135,7 +135,7 @@ def main(argv: list[str] | None = None) -> int:
 
 
 def workflow_operator_names(level: str) -> tuple[str, ...]:
-    from cann_bench._operator_catalog import operators_for_level
+    from kernel._operator_catalog import operators_for_level
 
     return operators_for_level(level)
 

@@ -18,9 +18,9 @@ import torch
 import yaml
 
 _TIMING = re.compile(r"^([0-9]+(?:\.[0-9]+)?) us$")
-_TASK_ROOT = Path(__file__).parents[2] / "official-tasks"
+_TASK_ROOT = Path(__file__).parents[2] / "tasks"
 _GOAL_CONFIG = Path(__file__).parents[2] / "config" / "execution_goal.yaml"
-_PACKAGE = "cann_bench"
+_PACKAGE = "kernel"
 
 
 def load_local_score_target() -> float:

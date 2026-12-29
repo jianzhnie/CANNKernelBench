@@ -2,7 +2,7 @@
 
 The adapter is deliberately self-contained so the RSI runner evaluates the
 candidate snapshot instead of importing the main repository.  It measures the
-public ``cann_bench.exp`` entry point on an Ascend device and checks it against
+public ``kernel.exp`` entry point on an Ascend device and checks it against
 an independent PyTorch reference.
 """
 
@@ -149,7 +149,7 @@ def main() -> int:
         wrapper.chmod(0o755)
     os.environ.setdefault("CC", str(wrapper))
     sys.path.insert(0, str(work))
-    module = importlib.import_module("cann_bench")
+    module = importlib.import_module("kernel")
     operation = module.exp
     campaign = _load_campaign(args.campaign)
     rows = []

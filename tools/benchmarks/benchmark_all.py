@@ -14,8 +14,8 @@ from typing import Any
 import torch
 import yaml
 
-TASK_ROOT = Path(__file__).parents[2] / "official-tasks"
-PACKAGE_NAME = "cann_bench"
+TASK_ROOT = Path(__file__).parents[2] / "tasks"
+PACKAGE_NAME = "kernel"
 DTYPES = {
     "float16": torch.float16,
     "bfloat16": torch.bfloat16,

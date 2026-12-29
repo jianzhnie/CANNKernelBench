@@ -26,7 +26,7 @@ ROOT = Path(__file__).parents[2]
 
 
 def first_case(operator: str) -> tuple[Path, dict[str, Any]]:
-    task_dirs = sorted(ROOT.glob(f"official-tasks/level*/{operator}"))
+    task_dirs = sorted(ROOT.glob(f"tasks/level*/{operator}"))
     if not task_dirs:
         raise FileNotFoundError(f"no task contract for {operator}")
     payload = yaml.safe_load((task_dirs[0] / "cases.yaml").read_text(encoding="utf-8"))
@@ -59,7 +59,7 @@ def compare_contract(actual: Any, expected: Any, task_dir: Path) -> None:
 
 
 def run_backend(backend: str, max_elements: int) -> tuple[int, int, int]:
-    module = importlib.import_module(f"cann_bench.{backend}")
+    module = importlib.import_module(f"kernel.{backend}")
     native = tuple(getattr(module, "NATIVE_OPERATORS", ()))
     composite = tuple(getattr(module, "COMPOSITE_OPERATORS", ()))
     operators = native + tuple(item for item in composite if item not in native)

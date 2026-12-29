@@ -79,8 +79,8 @@ Level 1–2 官方 NPU precision gate 在 `max-elements=200000` 下通过，结�
 
 历史运行中的 `make workflow-check` 通过了配置校验，但显示实际 `npu-smi` 标签为
 `Ascend910`。这不满足 `config/hardware_910c.yaml` 的 `Ascend910C` 型号匹配，
-因此不能当作 910C 环境门禁通过。补齐 `pyproject.toml` 的 PEP 621 元数据后，
-历史运行曾成功生成 `dist/cann_bench-1.0.0-py3-none-any.whl`。
+因此不能当作 910C 环境门禁通过。仓库源码 wheel 可以生成 `kernel-*.whl`，
+平台提交归档则必须生成 `cann_bench-*.whl`。
 
 ## 下一批开发顺序
 

@@ -8,11 +8,11 @@ import json
 from pathlib import Path
 
 ROOT = Path(__file__).parents[2]
-TASK_ROOT = ROOT / "official-tasks"
+TASK_ROOT = ROOT / "tasks"
 BACKENDS = {
-    "ascendc": "cann_bench.ascendc",
-    "tilelang": "cann_bench.tilelang",
-    "triton": "cann_bench.triton",
+    "ascendc": "kernel.ascendc",
+    "tilelang": "kernel.tilelang",
+    "triton": "kernel.triton",
 }
 
 

@@ -46,10 +46,11 @@ docs/
 | [后端覆盖与 NPU 精度](reports/coverage_and_precision.md) | 三后端覆盖矩阵与 Ascend NPU 精度对拍结果 |
 | [Agent 后端和精度基线](reports/agent_backend_precision_baseline.md) | Agent 路由覆盖、CPU 对拍和 NPU Smoke 历史证据 |
 | [基线与优化迭代](reports/baseline_and_iterations.md) | L1/L2 基线、Level 1 迭代记录与平台提交状态 |
+| [平台提交与版本记录](reports/platform_submissions.md) | 版本化归档、源码 commit、本地验证和平台 Job 得分 |
 
 ## 本地目录约定
 
-本仓库（`CANNKernelBench`）是独立的 CANNBench 工作区。`official-tasks` 保留平台评测集名称，`cann_bench` 是本地实现包，平台提交时包内仍必须使用 `cann_bench`。`tools/benchmarks` 放同步 benchmark，`tools/packaging` 放归档和校验脚本，`tools/rsi` 放 RSI 运行脚本。实验报告、JSON、CSV、日志和构建缓存只允许留在被忽略的本地目录。
+本仓库（`CANNKernelBench`）是独立的 CANNBench 工作区。`tasks` 是本地任务契约目录（对应平台评测集 `official-tasks`），`kernel` 是本地实现包。平台归档必须通过打包器转换为 `cann_bench/` 和 `cann_bench*.whl`，不要直接上传本地源码目录。`tools/benchmarks` 放同步 benchmark，`tools/packaging` 放归档和校验脚本，`tools/rsi` 放 RSI 运行脚本。实验报告、JSON、CSV、日志和构建缓存只允许留在被忽略的本地目录。
 
 当前激活目标是完成 60 个官方算子的三后端实现、精度验证和 RSI 迭代，并在具备平台锚点时按 HAP 口径计算本地评分超过 10,000，同一评分配置下的真实平台聚合总分超过 8,000。CPU smoke、离线 NPU 记录和旧版加速比只能作为开发诊断，不能替代平台 Job 的正式分数。阈值和激活状态由 [execution_goal.yaml](../config/execution_goal.yaml) 统一管理，HAP 计算使用 `tools/rsi/score_cannbench_local.py`。
 
@@ -57,12 +58,12 @@ CPU 全量契约对拍可运行 `python3 -m tools.benchmarks.validate_all_cpu --
 
 ## 后端源码布局
 
-每个后端是 `cann_bench/` 下的一个包，公开算子按「一个算子一个文件」组织，可选的共享编译/运行时支持放在 `_runtime.py` 或 `runtime.py`。
+每个后端是 `kernel/` 下的一个包，公开算子按「一个算子一个文件」组织，可选的共享编译/运行时支持放在 `_runtime.py` 或 `runtime.py`。
 
-- `cann_bench/ascendc/<operator>.py`
-- `cann_bench/tilelang/<operator>.py`
-- `cann_bench/triton/<operator>.py`
-- `cann_bench/torch_npu/<operator>.py`
+- `kernel/ascendc/<operator>.py`
+- `kernel/tilelang/<operator>.py`
+- `kernel/triton/<operator>.py`
+- `kernel/torch_npu/<operator>.py`
 
 ## 平台官网文档
 

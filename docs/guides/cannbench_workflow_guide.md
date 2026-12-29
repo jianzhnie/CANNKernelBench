@@ -34,7 +34,7 @@ flowchart LR
 | 最新 / 接受提交的版本 | `2.1.1` | 提交入口以 `submission_version` 和 `accepted_submission_versions` 为准 |
 | 榜单发布版本 | `2.1` | 方案榜单按前两位版本（如 `2.1`）聚合筛选 |
 | 算子规模 | 60 个算子，1200 条公开测例，Level 1–5 | 另有隐藏测例（`has_hidden_bundle`）用于防过拟合复测 |
-| 本地对应目录 | `official-tasks/level1` ~ `level5` | 每个算子目录含 4 个规格文件 |
+| 本地对应目录 | `tasks/level1` ~ `level5` | 每个算子目录含 4 个规格文件 |
 
 各等级在本地的算子数量分布：Level 1 有 2 个、Level 2 有 13 个、Level 3 有 27 个、Level 4 有 13 个、Level 5 有 5 个，共 60 个，覆盖逐元素、卷积、归约、矩阵收缩、融合算子、量化、注意力等类别。
 
@@ -72,7 +72,7 @@ curl -fsSL https://cannbench.com/api/meta/mcp-version | jq .
 
 ## 3. 第一步：读懂算子任务规格（契约）
 
-本地 `official-tasks/<level>/<op>/` 下的 4 个文件就是算子生成的“考纲”，官网首页也把这四者定义为评测契约：
+本地 `tasks/<level>/<op>/` 下的 4 个文件就是算子生成的“考纲”，官网首页也把这四者定义为评测契约：
 
 | 文件 | 作用 | 生成算子时要关注什么 |
 |---|---|---|
@@ -105,7 +105,7 @@ curl -fsSL https://cannbench.com/api/meta/mcp-version | jq .
 
 ### 4.2 编写时必须守住的边界
 
-1. **包名与导出名固定**：Python 包必须是 `cann_bench`，公开算子函数从 `cann_bench/__init__.py` 导出。提交页面只识别顶层 `def name(...)` 和 `from .module import name` 两种形式；下划线开头的函数或模块不会被当作可选算子。
+1. **包名与导出名固定**：仓库源码包是 `kernel`，平台归档必须由打包器转换为 `cann_bench`，公开算子函数从归档中的 `cann_bench/__init__.py` 导出。提交页面只识别顶层 `def name(...)` 和 `from .module import name` 两种形式；下划线开头的函数或模块不会被当作可选算子。
 2. **函数名对得上 schema**：例如 `exp` 必须导出为 `exp`，且参数名、顺序、默认值和返回结构与 `proto.yaml` 一致。算子名称必须在所选 Benchmark 的 schema 中，不能重复或靠别名多选。
 3. **不要只对着公开测例写死**：平台有隐藏测例和反作弊规则，运行行为也在 `cann-bench` 评测范围内。应实现通用算法，而不是根据固定 shape 查表。
 4. **`golden.py` 是参考真值，不是高性能答案**：直接提交纯 PyTorch 参考逻辑可能无法通过反作弊或性能要求；性能分取决于相对基线和硬件下界的表现。
@@ -146,10 +146,10 @@ submission/
     └── <operator>.py
 ```
 
-`cann_bench/__init__.py` 导出示例（以 `exp` 为例）：
+归档中的 `cann_bench/__init__.py` 导出示例（以 `exp` 为例）：
 
 ```python
-from .exp import exp
+from .triton import exp
 
 __all__ = ["exp"]
 ```
@@ -160,7 +160,7 @@ __all__ = ["exp"]
 
 - 对照 `golden.py`：用 `cases.yaml` 里的 shape、dtype、attrs 和 value_range 生成输入，在 PyTorch（CPU/NPU 高精度参考）与候选实现之间比对输出，误差阈值参考 `desc.md` 或任务规范。
 - 覆盖边界：非 2 的幂尺寸、极端值域、`base <= 0` 这类分支条件、三种浮点 dtype，以及 `shape_support` 允许的任意维度。
-- 模拟构建：在目标环境执行 `bash build.sh`，确认 wheel 能构建并安装，且安装后 `import cann_bench; cann_bench.exp` 可用。
+- 模拟构建：使用 `tools.packaging.build_submission_archive` 生成归档，在目标环境执行 `bash build.sh`，确认 `cann_bench*.whl` 能构建并安装，且安装后 `import cann_bench; cann_bench.exp` 可用。
 
 ### 5.2 网站上传校验红线（不通过连 Runner 都到不了）
 
@@ -409,10 +409,10 @@ flowchart TD
 
 下面是一条可以照着执行的最短路径：
 
-1. **读规格**：打开本地 `official-tasks/level1/exp/` 的 `proto.yaml` 和 `desc.md`，确认函数签名 `exp(x, base=-1.0, scale=1.0, shift=0.0)`。
-2. **写实现**：参考 `tilelang_cann_example` 或 `triton_ascend_cann_example` 模板，在目标后端目录（例如 `cann_bench/triton/exp.py`）实现 Ascend NPU kernel，并确保 `cann_bench/__init__.py` 公开入口仍与任务名称一致。当前仓库根包使用延迟导入，不需要手工复制一个根目录 `exp.py`。
+1. **读规格**：打开本地 `tasks/level1/exp/` 的 `proto.yaml` 和 `desc.md`，确认函数签名 `exp(x, base=-1.0, scale=1.0, shift=0.0)`。
+2. **写实现**：参考 `tilelang_cann_example` 或 `triton_ascend_cann_example` 模板，在目标后端目录（例如 `kernel/triton/exp.py`）实现 Ascend NPU kernel，并确保归档生成的 `cann_bench/__init__.py` 公开入口仍与任务名称一致。当前仓库根包使用延迟导入，不需要手工复制一个根目录 `exp.py`。
 3. **本地对拍**：遍历 `cases.yaml` 的 shape/dtype/attrs，与 `golden.py` 计算结果比较精度，同时跑几个非公开对齐尺寸防止过拟合。
-4. **打包**：在包含 `build.sh`、`setup.py`、`cann_bench/` 的目录中生成 `submission.zip`（控制在 10 MiB 内、无符号链接、`..` 路径和缓存垃圾）。
+4. **打包**：使用 `tools.packaging.build_submission_archive` 生成 `submission.zip`。归档应包含 `build.sh`、`setup.py`、`cann_bench/`，并且控制在 10 MiB 内，不含符号链接、`..` 路径和缓存垃圾。
 5. **提交**：在提交页选 `official-tasks`（版本 `2.1.1`）、硬件 `910c`（或先用 MCP/CLI 按第 6.2 节参数提交），确认目标聚合码和算子 `exp`，初期可先用私有提交验证管线再公开。
 6. **跟进**：用 `job_id` 轮询至 `succeeded`；若失败按终态类型查看 `logs.json`（编译失败看 `build.sh`/CMake，精度失败看算子公式与 dtype 转换）。
 7. **上榜与对比**：公开提交通过后进入异步刷新，到 [排行榜](https://cannbench.com/leaderboard) 切到 `official-tasks` / `2.1` / `910c` 查看该算子与所属方案排名；在对比页选自己与他人同范围方案做逐算子对比。

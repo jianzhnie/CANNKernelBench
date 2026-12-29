@@ -197,7 +197,7 @@ def load_workflow_config(path: str | Path = DEFAULT_WORKFLOW_CONFIG) -> dict[str
 def operator_level(operator: str) -> str:
     """Resolve an official operator name to its level without importing torch."""
 
-    from cann_bench._operator_catalog import OPERATOR_LEVEL
+    from kernel._operator_catalog import OPERATOR_LEVEL
 
     try:
         return OPERATOR_LEVEL[operator]

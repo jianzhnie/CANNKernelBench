@@ -100,8 +100,8 @@ def main() -> int:
     configure_triton_compiler()
     device = torch.device("npu:0")
     torch.npu.set_device(device)
-    root = Path(__file__).parents[2] / "official-tasks"
-    package_name = "cann_bench" if args.backend == "reference" else f"cann_bench.{args.backend}"
+    root = Path(__file__).parents[2] / "tasks"
+    package_name = "kernel" if args.backend == "reference" else f"kernel.{args.backend}"
     package = importlib.import_module(package_name)
     generator = torch.Generator(device="cpu").manual_seed(20261227)
     totals = {"pass": 0, "fail": 0, "skip": 0}

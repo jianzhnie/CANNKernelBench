@@ -15,7 +15,7 @@ import yaml  # noqa: E402
 
 from tools.workflow_config import load_hardware_config  # noqa: E402
 
-CASES = ROOT / "official-tasks" / "level1" / "exp" / "cases.yaml"
+CASES = ROOT / "tasks" / "level1" / "exp" / "cases.yaml"
 ADAPTER = Path(__file__).resolve().parent / "exp_adapter.py"
 OUTPUT = ROOT / ".artifacts" / "rsi" / "exp_campaign.json"
 HARDWARE_CONFIG = ROOT / "config" / "hardware_910c.yaml"

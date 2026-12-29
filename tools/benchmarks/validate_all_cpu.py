@@ -18,8 +18,8 @@ from tools.benchmarks.benchmark_all import (
     tensor_from_case,
 )
 
-TASK_ROOT = Path(__file__).parents[2] / "official-tasks"
-PACKAGE = importlib.import_module("cann_bench")
+TASK_ROOT = Path(__file__).parents[2] / "tasks"
+PACKAGE = importlib.import_module("kernel")
 
 
 def load_case(

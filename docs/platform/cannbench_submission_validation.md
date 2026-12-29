@@ -59,7 +59,7 @@ CANNBench 在接收算子提交时，会先执行网站侧校验。ZIP 通过网
 - 无扩展名文件。
 - 单段 dotfile，例如 `.gitignore` 这类单段隐藏文件。
 - `.run` 文件，但必须位于 `dist/` 目录下，且文件名满足以下任一模式：
-  - `cann_bench*.run`
+  - `kernel*.run`
   - `custom_opp_payload*.run`
 
 ## 5. 目录归一化与支持布局
@@ -85,7 +85,7 @@ submission/
 ├── setup.py
 ├── CMakeLists.txt
 ├── requirements.txt
-├── cann_bench/
+├── kernel/
 │   └── __init__.py
 ├── cmake/
 │   └── func.cmake
@@ -108,6 +108,16 @@ submission/
     ├── __init__.py
     └── <operator>.py
 ```
+
+提交时应只选择一个实现后端，并让归档中的 `cann_bench/__init__.py` 导出该后端的公开函数。仓库本地源码使用 `kernel/`，打包器会在归档阶段转换为平台要求的 `cann_bench/`。当前仓库的打包器支持以下映射：
+
+| 打包参数 | `implementation_language` | 入口来源 |
+|---|---|---|
+| `--backend ascendc` | `ascendc` | `cann_bench.ascendc` |
+| `--backend tilelang` | `tilelang` | `cann_bench.tilelang` |
+| `--backend triton` | `triton_ascend` | `cann_bench.triton` |
+
+将三个后端目录同时提交不会自动切换评测路径。平台以 `cann_bench/__init__.py` 的公开接口和提交字段为准，因此混合目录会增加扫描和运行分支，不能替代明确的后端提交。
 
 ### 5.4 推荐的起始示例
 
@@ -158,7 +168,7 @@ ZIP 必须同时满足：
 
 ### 7.1 公开接口发现方式
 
-提交页面会从 `cann_bench/__init__.py` 识别以下公开接口：
+提交页面会从归档中的 `cann_bench/__init__.py` 识别以下公开接口：
 
 ```python
 def name(...)
@@ -216,7 +226,7 @@ ZIP 通过网站校验后，Runner 才会下载归一化 ZIP。后续检查全�
 
 - [ ] ZIP 根目录归一化后只对应一个工程根目录。
 - [ ] 工程匹配 ACLNN / direct-launch 或 TileLang / Triton-Ascend 支持布局。
-- [ ] `cann_bench/__init__.py` 存在并可被提交页面识别。
+- [ ] 归档中的 `cann_bench/__init__.py` 存在并可被提交页面识别。
 - [ ] 构建脚本、`setup.py` 或其他 Benchmark 版本要求的文件齐全。
 
 ### 10.3 算子和版本检查

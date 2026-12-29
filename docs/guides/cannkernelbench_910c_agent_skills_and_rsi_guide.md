@@ -15,7 +15,7 @@
 
 | 能力层 | 首选来源 | 在 CANNKernelBench 中的用途 | 复用方式 |
 |---|---|---|---|
-| 任务契约 | CANNKernelBench + KDA task contract | 固定函数签名、shape、dtype、属性、Golden、公开和隐藏测例 | 直接复用仓库已有 `official-tasks` |
+| 任务契约 | CANNKernelBench + KDA task contract | 固定函数签名、shape、dtype、属性、Golden、公开和隐藏测例 | 直接复用仓库已有 `tasks` |
 | Ascend C 环境和 API | CANNBot `ascendc-env-check`、`ascendc-docs-search`、`ascendc-api-best-practices` | 检测 910C、CANN、编译器、API 和版本限制 | 本地化为 `ascendc-environment`，绑定 910C 检查脚本 |
 | 算子设计 | CANNBot `ascendc-ops-architect`、`ascendc-tiling-design`、`ascendc-simt-tiling-design` | 生成 Host Tiling、Device Kernel、数据布局和流水方案 | 本地化为 `operator-design`，输出适配 CANNKernelBench 的设计文档 |
 | 精度验证 | CANNBot `ascendc-st-design`、`ascendc-whitebox-design`、`ascendc-precision-debug`、`ops-precision-standard` | 生成边界用例、白盒用例、误差阈值和失败诊断 | 本地化为 `precision`，接入 `golden.py` 和本项目验证脚本 |
@@ -45,11 +45,11 @@
 
 ### 2.1 当前仓库定位
 
-CANNKernelBench 已经具备一个适合 Agent 运行的骨架。它以 `official-tasks` 的四份文件作为任务契约，以 `cann_bench` 作为提交包，以 `tools` 目录提供验证、benchmark、RSI 和打包工具。
+CANNKernelBench 已经具备一个适合 Agent 运行的骨架。它以 `tasks` 的四份文件作为任务契约，以 `kernel` 作为提交包，以 `tools` 目录提供验证、benchmark、RSI 和打包工具。
 
 ```mermaid
 flowchart TD
-    A[official-tasks 契约] --> B[cann_bench 后端实现]
+    A[tasks 契约] --> B[kernel 后端实现]
     B --> C[CPU Golden 对拍]
     C --> D[910C NPU 编译与性能]
     D --> E[ZIP 打包和平台提交]
@@ -60,9 +60,9 @@ flowchart TD
 
 ```text
 CANNKernelBench/
-├── official-tasks/                    # 60 个平台对齐任务
+├── tasks/                    # 60 个平台对齐任务
 │   ├── level1/ … level5/              # desc.md / proto.yaml / cases.yaml / golden.py
-├── cann_bench/                        # 提交实现包
+├── kernel/                        # 提交实现包
 │   ├── ascendc/                       # Ascend C 目标后端
 │   ├── tilelang/                      # TileLang 后端
 │   ├── triton/                        # Triton-Ascend 后端
@@ -167,7 +167,7 @@ profiling:
 
 | Skill | 作用 | 对应 CANNKernelBench 工具 |
 |---|---|---|
-| `ascendc-st-design` | 系统测试用例设计 | `official-tasks/*/cases.yaml`、隐藏用例 |
+| `ascendc-st-design` | 系统测试用例设计 | `tasks/*/cases.yaml`、隐藏用例 |
 | `ascendc-whitebox-design` | 白盒测试和内部状态覆盖 | CANNBench 公开用例之外的回归测试 |
 | `ops-precision-standard` | dtype 相关 atol/rtol 标准 | `validate_all_cpu.py`、`validate_npu.py` |
 | `ascendc-precision-debug` | 精度问题定位 | Golden 对拍失败、dtype 和归约误差 |
@@ -216,7 +216,7 @@ ForgeKernel 的任务至少描述语言、目标架构、参考实现、shape、
 
 | ForgeKernel | CANNKernelBench |
 |---|---|
-| `task.toml` | `official-tasks/<level>/<op>/proto.yaml` 和 `desc.md` |
+| `task.toml` | `tasks/<level>/<op>/proto.yaml` 和 `desc.md` |
 | `shapes.json` | `cases.yaml` |
 | `reference/` | `golden.py`、baseline adapter |
 | `[target] ratio/ms` | `config/execution_goal.yaml`、HAP 目标和 per-case target |
@@ -232,7 +232,7 @@ signature: "rms_norm(x, gamma, epsilon) -> y"
 target_hardware: 910c
 language: ascendc
 reference:
-  module: official-tasks/level2/rms_norm/golden.py
+  module: tasks/level2/rms_norm/golden.py
   entry: rms_norm
 validation:
   cpu_command: "python3 -m tools.benchmarks.validate_all_cpu --levels level2"
@@ -484,7 +484,7 @@ evidence_files: []
 
 ## 7. 推荐的 CANNKernelBench Agent Skill 栈
 
-建议保留 CANNBot 的原始 Skill，并增加一个项目专属编排层。项目专属层负责把通用能力绑定到 `official-tasks`、`cann_bench` 和平台提交规则。
+建议保留 CANNBot 的原始 Skill，并增加一个项目专属编排层。项目专属层负责把通用能力绑定到 `tasks`、`kernel` 和平台提交规则。
 
 ```text
 CANNKernelBench/
@@ -517,14 +517,14 @@ CANNKernelBench/
 │           └── test_packaging.py
 ├── .cannbot/                         # CANNBot 安装器生成的项目资产
 ├── .artifacts/rsi/                   # 忽略目录，保存候选和证据
-└── official-tasks/                   # 唯一任务契约
+└── tasks/                   # 唯一任务契约
 ```
 
 ### 7.1 Skill 的职责
 
 | 项目专属入口 | 输入 | 输出 |
 |---|---|---|
-| `task-contract` | `official-tasks/<level>/<op>` | `task_card.yaml`、设计约束和验证命令 |
+| `task-contract` | `tasks/<level>/<op>` | `task_card.yaml`、设计约束和验证命令 |
 | `backend-router` | 算子类型、shape、目标硬件 | Ascend C / Triton / TileLang 路线建议 |
 | `ascendc-design` | `desc.md`、`proto.yaml`、Profile | Tiling、数据布局、Host/Device 设计 |
 | `precision-gate` | 候选实现和 Golden | 逐 case 精度报告、失败分类 |
@@ -599,11 +599,11 @@ soc: Ascend910C
 cann_version: 9.1.0
 backend: ascendc
 reference:
-  module: official-tasks/level2/rms_norm/golden.py
+  module: tasks/level2/rms_norm/golden.py
   entry: rms_norm
-  baseline: cann_bench/torch/reductions.py
+  baseline: kernel/torch/reductions.py
 cases:
-  source: official-tasks/level2/rms_norm/cases.yaml
+  source: tasks/level2/rms_norm/cases.yaml
   public: all
   holdout: .artifacts/rsi/rms_norm/holdout
 search:
@@ -812,13 +812,13 @@ python3 -m tools.rsi.score_cannbench_local \
 RSI Agent 只允许修改：
 
 ```text
-cann_bench/<target_backend>/<operator>.py
-cann_bench/<target_backend>/_runtime.py
+kernel/<target_backend>/<operator>.py
+kernel/<target_backend>/_runtime.py
 tools/rsi/                         # 经过审查的 RSI 脚本
 .artifacts/rsi/                    # 忽略目录
 ```
 
-Agent 不应修改 `official-tasks` 的契约和 Golden，也不应把 token、凭据、Profile 大文件、wheel、JSON、CSV 和临时日志写入提交包。
+Agent 不应修改 `tasks` 的契约和 Golden，也不应把 token、凭据、Profile 大文件、wheel、JSON、CSV 和临时日志写入提交包。
 
 ---
 
@@ -826,7 +826,7 @@ Agent 不应修改 `official-tasks` 的契约和 Golden，也不应把 token、�
 
 ### 立即可用
 
-1. CANNKernelBench 已有的 `official-tasks`、`validate_all_cpu.py`、`validate_npu.py`、`benchmark_all.py`、`backend_matrix.py`、`tools/rsi` 和 `tools/packaging`。
+1. CANNKernelBench 已有的 `tasks`、`validate_all_cpu.py`、`validate_npu.py`、`benchmark_all.py`、`backend_matrix.py`、`tools/rsi` 和 `tools/packaging`。
 2. CANNBot `ops-perf-optimize`。
 3. CANNBot `ascendc-env-check`、`ascendc-docs-search`、`ascendc-tiling-design`、`ascendc-precision-debug`、`ops-profiling`、`ops-precision-standard`。
 4. CANNBot `ascendc-code-review`、`ascendc-st-design`、`ascendc-whitebox-design`。

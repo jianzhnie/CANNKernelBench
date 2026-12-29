@@ -7,9 +7,9 @@ Level 1 / Level 2 独立 PyTorch 基线、Level 1 优化迭代与平台提交状
 
 ## 范围
 
-本报告的 Level 1 / Level 2 基线范围包含 15 个函数。当前 `cann_bench` 根包
+本报告的 Level 1 / Level 2 基线范围包含 15 个函数。当前 `kernel` 根包
 已经按官方清单导出全部 60 个函数。所有函数都应遵循
-`official-tasks/<level>/<operator>/golden.py` 契约（公共参数名、默认值、输出结构、
+`tasks/<level>/<operator>/golden.py` 契约（公共参数名、默认值、输出结构、
 dtype 与归约语义不变，不含后端 kernel）。
 
 | 等级 | 算子 |
@@ -23,7 +23,7 @@ Level 1 签名：`exp(x, base=-1.0, scale=1.0, shift=0.0)`、`swi_glu(input, dim
 
 ```text
 CANNKernelBench/
-├── cann_bench/         # 提交函数与后端路由：torch/ ascendc/ tilelang/ torch_npu/ triton/
+├── kernel/         # 提交函数与后端路由：torch/ ascendc/ tilelang/ torch_npu/ triton/
 ├── tools/
 │   ├── benchmarks/     # benchmark_all / benchmark_backends / native_smoke
 │   └── packaging/      # build_submission_archive
@@ -31,7 +31,7 @@ CANNKernelBench/
 └── build.sh · setup.py
 ```
 
-CANNBench 专属代码只放在 `cann_bench/` 与 `tools/`；临时 ZIP 与记录放 `/tmp`，不提交 token、JSON/CSV、日志、profiling 或 wheel。
+CANNBench 专属代码只放在 `kernel/` 与 `tools/`；临时 ZIP 与记录放 `/tmp`，不提交 token、JSON/CSV、日志、profiling 或 wheel。
 
 ## 本地验证
 

@@ -2,15 +2,19 @@
 
 from __future__ import annotations
 
+import os
 import subprocess
 import sys
 import tempfile
 import zipfile
 from pathlib import Path
 
+from tools.packaging.submit_platform import validate_archive
+
 
 def main() -> None:
     archive = Path(sys.argv[1]).resolve(strict=True)
+    validate_archive(archive)
     with tempfile.TemporaryDirectory(prefix="cannbench-clean-") as temp:
         root = Path(temp)
         with zipfile.ZipFile(archive) as source:
@@ -34,21 +38,24 @@ def main() -> None:
             cwd=package_root,
             check=True,
         )
-        env = {"PYTHONPATH": str(root / "install")}
+        install_root = root / "install"
+        env = {"PYTHONPATH": str(install_root)}
         subprocess.run(
             [
                 sys.executable,
                 "-c",
+                "from pathlib import Path; "
                 "import inspect, cann_bench; "
+                "assert Path(cann_bench.__file__).resolve().is_relative_to(Path.cwd().resolve()); "
                 "print(inspect.signature(cann_bench.exp)); "
                 "print(cann_bench.__file__)",
             ],
-            cwd=package_root,
-            env={**__import__("os").environ, **env},
+            cwd=install_root,
+            env={**os.environ, **env},
             check=True,
         )
         subprocess.run(["bash", "build.sh"], cwd=package_root, check=True)
-        wheels = list((package_root / "dist").glob("*.whl"))
+        wheels = list((package_root / "dist").glob("cann_bench*.whl"))
         if len(wheels) != 1:
             raise SystemExit(f"expected one wheel, found {wheels}")
         print(f"clean archive verified: {wheels[0].name}")
