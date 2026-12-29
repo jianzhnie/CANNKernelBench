@@ -2,9 +2,15 @@
 
 Level 1 / Level 2 独立 PyTorch 基线、Level 1 优化迭代与平台提交状态。
 
+平台 Job、耗时和测试计数均为历史记录。它们用于复盘，不代表当前线上状态，
+提交前需要重新查询平台元数据并重新运行本地门禁。
+
 ## 范围
 
-`cann_bench` 从 `__init__.py` 导出 15 个函数，均遵循 `official-tasks/<level>/<operator>/golden.py` 契约（公共参数名、默认值、输出结构、dtype 与归约语义不变，不含后端 kernel）。
+本报告的 Level 1 / Level 2 基线范围包含 15 个函数。当前 `cann_bench` 根包
+已经按官方清单导出全部 60 个函数。所有函数都应遵循
+`official-tasks/<level>/<operator>/golden.py` 契约（公共参数名、默认值、输出结构、
+dtype 与归约语义不变，不含后端 kernel）。
 
 | 等级 | 算子 |
 | --- | --- |
@@ -19,7 +25,7 @@ Level 1 签名：`exp(x, base=-1.0, scale=1.0, shift=0.0)`、`swi_glu(input, dim
 CANNKernelBench/
 ├── cann_bench/         # 提交函数与后端路由：torch/ ascendc/ tilelang/ torch_npu/ triton/
 ├── tools/
-│   ├── benchmarks/     # benchmark_baseline / benchmark_rsi_iterations / benchmark_backends
+│   ├── benchmarks/     # benchmark_baseline / benchmark_all / benchmark_backends
 │   └── packaging/      # build_submission_archive
 ├── tests/              # test_baseline_operators / test_backend_adapters
 └── build.sh · setup.py
@@ -30,9 +36,9 @@ CANNBench 专属代码只放在 `cann_bench/` 与 `tools/`；临时 ZIP 与记�
 ## 本地验证
 
 ```bash
-python3 -m tools.packaging.build_submission_archive --output /tmp/cannbench-level1-level2.zip
-python .agents/skills/cannbench-operator-workflow/scripts/validate_submission.py /tmp/cannbench-level1-level2.zip
-python .agents/skills/cannbench-operator-workflow/scripts/validate_skill.py --archive /tmp/cannbench-level1-level2.zip
+python3 -m tools.packaging.build_submission_archive --output /tmp/cannbench-all-levels.zip
+python3 -m tools.packaging.verify_submission_archive /tmp/cannbench-all-levels.zip
+unzip -t /tmp/cannbench-all-levels.zip
 pytest -q tests/test_baseline_operators.py
 python3 -m tools.benchmarks.benchmark_baseline --device cpu
 ```
@@ -62,7 +68,7 @@ CANNBot 插件族已装在忽略目录 `.cannbot` / `.codex`：`kernel-target-dr
 
 ```bash
 export TORCH_DEVICE_BACKEND_AUTOLOAD=0
-python3 -m tools.benchmarks.benchmark_rsi_iterations --device cpu
+python3 -m tools.benchmarks.benchmark_baseline --device cpu
 python3 -m tools.benchmarks.benchmark_backends --operator exp --device cpu --rows 1024 --width 4096
 python3 -m tools.benchmarks.benchmark_backends --operator swi_glu --device cpu --rows 1024 --width 4096
 pytest -q tests/test_baseline_operators.py tests/test_backend_adapters.py

@@ -1,5 +1,9 @@
 # Agent 后端和精度基线
 
+本文的 CPU/NPU 运行结果是历史快照，记录的测试数量和设备标签不代表当前环境
+状态。重新验证时请使用 `env.md`、`config/hardware_910c.yaml` 和本页的命令，
+并保存完整命令输出。
+
 ## 运行环境
 
 验证使用 `env.md` 指定的 `hyper-parallel-cann9.1-env` 容器。
@@ -18,15 +22,19 @@
 
 ## 后端覆盖盘点
 
+本节的覆盖数字按当前工作树源码元数据核对。`HEAD` 为 `9be358d`，工作树中
+还有未提交的 Ascend C 改动。后面的 CPU/NPU 数字仍是此前容器运行的历史快照，
+不能与当前覆盖数字拼接成一次新的完整验证。
+
 当前 60 个算子、3 个目标后端的状态如下。
 
-| 后端 | 原生实现 | composite / reference adapter | 缺失入口 |
+| 后端 | 原生实现（本次核对快照） | composite / reference adapter | 缺失入口 |
 | --- | ---: | ---: | ---: |
-| Ascend C | 15 | 45 composite | 0 |
-| TileLang | 5 | 55 | 0 |
+| Ascend C | 26 | 34 composite | 0 |
+| TileLang | 5 | 55 reference adapter | 0 |
 | Triton-Ascend | 23 | 37 composite | 0 |
 
-Triton-Ascend 当前 60 个算子均有独立模块和公开入口。23 个入口使用 Triton kernel，37 个入口使用独立 composite route 执行官方契约实现。Ascend C 当前 60 个算子均有独立模块和公开入口，其中 15 个入口使用 Ascend C kernel，45 个入口使用 composite route。`conv_2d`、`depthwise_conv_2d`、`q4_0_dequant_matmul`、`grid_sampler_3d`、`attention_residual` 和 `dynamic_mx_quant` 的少数边界路径使用 host correctness fallback，以保持冻结 CPU golden 的累加和舍入语义。composite route 保留后续 kernel 下沉点，不能等同于独立 C++ 或 Triton kernel。
+Triton-Ascend 当前 60 个算子均有独立模块和公开入口。23 个入口使用 Triton kernel，37 个入口使用独立 composite route 执行官方契约实现。Ascend C 当前 60 个算子均有独立模块和公开入口，其中 26 个入口使用 Ascend C kernel，34 个入口使用 composite route。`conv_2d`、`depthwise_conv_2d`、`q4_0_dequant_matmul`、`grid_sampler_3d`、`attention_residual` 和 `dynamic_mx_quant` 的少数边界路径使用 host correctness fallback，以保持冻结 CPU golden 的累加和舍入语义。composite route 保留后续 kernel 下沉点，不能等同于独立 C++ 或 Triton kernel。
 
 ## CPU 契约对拍
 
@@ -69,7 +77,10 @@ Level 1–2 官方 NPU precision gate 在 `max-elements=200000` 下通过，结�
 
 项目测试套件在该容器内为 `36 passed`。TileLang-Ascend 当前未安装，TileLang 原生冒烟和 NPU 对拍仍待具备对应运行时的环境执行。
 
-`make workflow-check` 通过配置校验并显示实际 `npu-smi` 标签为 `Ascend910`。补齐 `pyproject.toml` 的 PEP 621 元数据后，`build.sh` 已成功生成 `dist/cann_bench-1.0.0-py3-none-any.whl`。
+历史运行中的 `make workflow-check` 通过了配置校验，但显示实际 `npu-smi` 标签为
+`Ascend910`。这不满足 `config/hardware_910c.yaml` 的 `Ascend910C` 型号匹配，
+因此不能当作 910C 环境门禁通过。补齐 `pyproject.toml` 的 PEP 621 元数据后，
+历史运行曾成功生成 `dist/cann_bench-1.0.0-py3-none-any.whl`。
 
 ## 下一批开发顺序
 

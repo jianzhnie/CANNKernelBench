@@ -1,7 +1,7 @@
 # CANNBench CLI 接入指南
 
 > 来源：[CANNBench CLI 接入指南](https://cannbench.com/docs/cli)
-> 整理日期：2026-12-26
+> 整理日期：2026-12-29。版本、接口和可用硬件均为动态信息，提交前必须重新查询。
 
 ## 1. 适用场景
 
@@ -53,9 +53,10 @@ CLI 页面生成脚本时可以配置以下字段：
 
 ```bash
 export CANN_BENCH_TOKEN='cnb_...'
+export CANN_BENCH_AGGREGATION_TOKEN='your-aggregation-token'
 ```
 
-提交脚本会检查该变量是否为空。未设置时会直接退出，不会发起请求。
+提交脚本会检查 Token 和聚合码是否为空。任一未设置时会直接退出，不会发起请求。
 
 ### 4.2 提交 ZIP
 
@@ -121,19 +122,24 @@ fi
 
 BENCHSITE_URL='https://cannbench.com'
 SUBMISSION_ZIP="${1:-submission.zip}"
-DEFAULT_BENCHMARK_SLUG='kernel-bench'
+DEFAULT_BENCHMARK_SLUG='official-tasks'
 BENCHMARK_SLUG="${2:-$DEFAULT_BENCHMARK_SLUG}"
 TARGET_HARDWARE='910c'
 JOB_TAG='Agent CLI'
-AGGREGATION_TOKEN='<your-aggregation-token>'
+AGGREGATION_TOKEN="${CANN_BENCH_AGGREGATION_TOKEN:-}"
 PRIVATE_SUBMISSION=false
 
-# 页面生成脚本可能会把此值预填为类似 current-user-id untagged 的聚合码。
-# 请以页面当前生成的值为准，不要照抄示例占位符。
+# 聚合码必须使用页面当前生成或授权加入的值，不要把示例文本提交到平台。
 
 if [[ -z "$BENCHMARK_SLUG" ]]; then
   echo "benchmark slug is required." >&2
   echo "usage: $0 [submission.zip] [benchmark_slug]" >&2
+  exit 1
+fi
+
+if [[ -z "$AGGREGATION_TOKEN" ]]; then
+  echo "CANN_BENCH_AGGREGATION_TOKEN is unset or empty." >&2
+  echo "请先设置有权限的聚合码。" >&2
   exit 1
 fi
 
@@ -299,7 +305,7 @@ submission zip not found: <path>
 
 ```bash
 ls -lh submission.zip
-bash benchsite-submit.sh submission.zip kernel-bench
+bash benchsite-submit.sh submission.zip official-tasks
 ```
 
 ### 7.3 HTTP 非 2xx

@@ -171,8 +171,7 @@ PY
 ### 4.3 ZIP 校验
 
 ```bash
-python3 .agents/skills/cannbench-operator-workflow/scripts/validate_submission.py /tmp/submission.zip
-python3 .agents/skills/cannbench-operator-workflow/scripts/validate_skill.py --archive /tmp/submission.zip
+python3 -m tools.packaging.verify_submission_archive /tmp/submission.zip
 unzip -t /tmp/submission.zip
 sha256sum /tmp/submission.zip
 ```
@@ -332,7 +331,7 @@ git ls-files | grep -E '\.(csv|json|log)$' || true
 - [ ] `setup.py` 的 distribution name 是 `cann_bench`。
 - [ ] `build.sh` 使用 `pip wheel` 并验证唯一的 `dist/cann_bench*.whl`。
 - [ ] wheel 已在目标镜像中安装，并成功导入精确的公开签名。
-- [ ] `validate_submission.py`、`validate_skill.py` 和 `unzip -t` 全部通过。
+- [ ] `tools.packaging.verify_submission_archive` 和 `unzip -t` 全部通过。
 - [ ] 所选算子名称与 Benchmark schema 完全一致。
 - [ ] `implementation_language` 使用平台枚举值。
 - [ ] `selected_operators` 以 JSON 字符串提交。

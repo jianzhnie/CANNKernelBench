@@ -88,11 +88,14 @@ download_aggregation_snapshot(output_path, scheme_code)
 
 ## 4. SDK 与协议版本
 
-当前文档页面显示的 BenchSite MCP 工具包版本为：
+核对日（2026-12-26）文档页面显示的 BenchSite MCP 工具包版本为：
 
 ```text
 0.11.0
 ```
+
+这是示例版本，不是固定依赖。启动时应优先读取 `/api/meta/mcp-version` 返回的
+版本和下载地址，固定安装示例只适用于需要复现该日期环境的场景。
 
 ### 4.1 版本要求
 
@@ -475,7 +478,13 @@ Token 已过期、被撤销或格式错误。请在“账户 → API Token”中
 OpenCode 默认 MCP 启动超时为 5 秒。首次 pip 安装或 uvx 解析依赖通常需要更长时间。建议设置：
 
 ```json
-"timeout": 120000
+{
+  "mcp": {
+    "cann-bench-site": {
+      "timeout": 120000
+    }
+  }
+}
 ```
 
 也可以预先通过 pip 安装 `benchsite-mcp`。

@@ -2,6 +2,9 @@
 
 本文用于跟踪 Level 1 到 Level 5 的 standalone CANNBench 开发。任务契约仍以 `official-tasks/<level>/<operator>/` 下的 `desc.md`、`proto.yaml`、`cases.yaml` 和 `golden.py` 为准。
 
+文中的测试数量、平台 Job 和耗时属于记录时的历史快照。它们用于复盘和排期，
+不代表当前工作树或线上平台状态，新的结论必须附带重新运行的命令输出。
+
 ## 当前状态
 
 - 任务目录共 60 个算子，覆盖 Level 1 到 Level 5。
@@ -11,7 +14,7 @@
 - 提交包使用 `cann_bench` distribution name，并由 `build.sh` 检查唯一的 `dist/cann_bench*.whl`。
 - ZIP 结构、skill 规则和压缩完整性已通过本地检查。
 - 历史目录中保留一轮 NPU 全等级 smoke 结果，但当前按 CPU-only 指令开发和验证，没有申请新的 NPU 资源，也没有把 CPU 结果当作平台分数。
-- 最近一轮 CPU 容器回归为 21 个测试通过。新增全量 CPU 对拍在 5M 元素上限下检查 696 个官方 case，696 个全部通过，504 个超限 case 明确跳过。Exp 的 NPU 分支保持 Triton-Ascend 路由，RMSNorm 使用显式平方、均值、`rsqrt` 和缩放，避免平台安全 guard 禁止的高层 helper。
+- 历史 CPU 容器回归记录为 21 个测试通过。该轮全量 CPU 对拍在 5M 元素上限下检查 696 个官方 case，696 个全部通过，504 个超限 case 明确跳过。Exp 的 NPU 分支保持 Triton-Ascend 路由，RMSNorm 使用显式平方、均值、`rsqrt` 和缩放，避免平台安全 guard 禁止的高层 helper。
 - Triton Exp 已恢复 `MODE/ALPHA/BETA` 常量特化，RMSNorm NPU 路径优先使用 `torch_npu.npu_rms_norm`，旧版本或 CPU 继续使用独立回退实现。
 
 ## 分批开发顺序

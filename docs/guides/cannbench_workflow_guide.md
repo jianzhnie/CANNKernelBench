@@ -1,7 +1,7 @@
 # CANNBench 昇腾算子生成、提交、评测与排行榜对比全流程
 
 > 信息来源：[CANNBench 官网](https://cannbench.com/)、CANNBench 公开 API（`/api/benchmarks`、`/api/meta/runners`、`/api/meta/mcp-version`）及本站收录的 CANNBench 官方文档。
-> 核对日期：2026-12-26。线上版本号、配额和硬件在线状态会变化，实际操作以提交页和 API 实时返回为准。
+> 核对日期：2026-12-29。线上版本号、配额和硬件在线状态会变化，实际操作以提交页和 API 实时返回为准。
 >
 > **动态值说明**：评测集版本、接受提交版本、算子数量、测例数量、在线 Runner 数量和配额都可能变化。本文保留核对时的示例值用于解释流程，实际提交前应以 Web UI 和 API 的实时返回为准。
 
@@ -410,7 +410,7 @@ flowchart TD
 下面是一条可以照着执行的最短路径：
 
 1. **读规格**：打开本地 `official-tasks/level1/exp/` 的 `proto.yaml` 和 `desc.md`，确认函数签名 `exp(x, base=-1.0, scale=1.0, shift=0.0)`。
-2. **写实现**：参考 `tilelang_cann_example` 或 `triton_ascend_cann_example` 模板，在 `cann_bench/exp.py` 实现 Ascend NPU 上的 kernel，并在 `cann_bench/__init__.py` 写 `from .exp import exp`。
+2. **写实现**：参考 `tilelang_cann_example` 或 `triton_ascend_cann_example` 模板，在目标后端目录（例如 `cann_bench/triton/exp.py`）实现 Ascend NPU kernel，并确保 `cann_bench/__init__.py` 公开入口仍与任务名称一致。当前仓库根包使用延迟导入，不需要手工复制一个根目录 `exp.py`。
 3. **本地对拍**：遍历 `cases.yaml` 的 shape/dtype/attrs，与 `golden.py` 计算结果比较精度，同时跑几个非公开对齐尺寸防止过拟合。
 4. **打包**：在包含 `build.sh`、`setup.py`、`cann_bench/` 的目录中生成 `submission.zip`（控制在 10 MiB 内、无符号链接、`..` 路径和缓存垃圾）。
 5. **提交**：在提交页选 `official-tasks`（版本 `2.1.1`）、硬件 `910c`（或先用 MCP/CLI 按第 6.2 节参数提交），确认目标聚合码和算子 `exp`，初期可先用私有提交验证管线再公开。

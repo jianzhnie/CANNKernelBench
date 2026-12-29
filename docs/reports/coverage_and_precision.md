@@ -1,6 +1,8 @@
 # 后端覆盖与 NPU 精度
 
-当前工作树的三后端覆盖矩阵与 Ascend NPU 精度对拍结果。
+当前工作树的三后端覆盖矩阵与 Ascend NPU 精度对拍结果。覆盖数字按当前工作树
+源码元数据核对，`HEAD` 为 `9be358d`，未提交改动可能使数字继续变化。精度数字
+必须以重新运行命令得到的输出为准，文档中没有原始日志的历史摘要不作为当前门禁证据。
 
 ## 后端覆盖矩阵
 
@@ -15,13 +17,15 @@ python3 -m tools.benchmarks.backend_matrix --strict  # 完成门禁
 - `reference_adapter`：围绕 PyTorch 契约的 NPU 可执行适配，不能计入三后端结果。
 - `missing`：无可调用路径。
 
-| 后端 | 原生实现 | reference adapter |
+| 后端 | 原生实现（本次核对快照） | composite / reference adapter |
 | --- | ---: | ---: |
-| Ascend C | 4 | 56 |
-| TileLang-Ascend | 5 | 55 |
-| Triton-Ascend | 23 | 37 |
+| Ascend C | 26 | 34 composite |
+| TileLang-Ascend | 5 | 55 reference adapter |
+| Triton-Ascend | 23 | 37 composite |
 
-结论：尚未满足「60 个算子在三种后端均为独立实现」。
+`backend_matrix.py` 将 Ascend C 和 Triton 的非原生路由标为 `composite`，
+将 TileLang 的非原生路由标为 `reference_adapter`。这些路由都有显式入口，
+但不能计入原生 kernel 覆盖。结论仍是尚未满足「60 个算子在三种后端均为独立实现」。
 
 ## NPU 精度证据
 
@@ -35,9 +39,9 @@ docker exec hyper-parallel-cann9.1-env bash -lc \
      --levels level1 level2 level3 level4 level5 --max-elements 100000'
 ```
 
-结果：`pass 148` / `fail 8` / `skip 1044`。
-
-失败用例（未通过，不能记为完成）：
+历史摘要曾记录 `pass 148` / `fail 8` / `skip 1044`，但下面的失败列表只列出
+7 个用例，和摘要不一致。由于仓库没有对应的原始输出，不能把这组数字当作当前
+精度结论。失败记录中明确列出的用例如下，均不能记为完成：
 
 - `conv_2d case=14`、`depthwise_conv_2d case=12`
 - `moe_gating_top_k_softmax case=1 / 11 / 16 / 19 / 20`

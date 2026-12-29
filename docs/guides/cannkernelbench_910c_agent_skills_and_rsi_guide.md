@@ -1,6 +1,6 @@
 # CANNKernelBench 在 Ascend 910C 上的算子生成 Skills 与 RSI 自动化落地指南
 
-> 核验日期：2026-12-28（Asia/Shanghai）  
+> 核验日期：2026-12-29（Asia/Shanghai）
 > 目标仓库：[jianzhnie/CANNKernelBench](https://github.com/jianzhnie/CANNKernelBench)  
 > 目标平台：Ascend 910C / A3  以及 CANN 9.x 运行环境  
 > 参考项目：[ForgeKernel](https://github.com/OpenBMB/ForgeKernel)、[Kernel Design Agents](https://github.com/NVlabs/kda)、[CANNBot](https://gitcode.com/cann/cannbot)
@@ -41,7 +41,7 @@
 
 ## 2. CANNKernelBench 当前状态与关键风险
 
-当前核验到的 `main` 提交为 `2e2c507a3b3159baa8934b09306ae81741232f9a765fcd27e1c984325e1f33b9`，提交日期为 2026-12-28。
+当前核验到的 `main` 提交为 `9be358d`，提交日期为 2026-12-28。以后以 `git rev-parse HEAD` 重新核对，不要把该哈希当作永久版本号。
 
 ### 2.1 当前仓库定位
 
@@ -103,25 +103,29 @@ CANNKernelBench/
 |---|---|---|---|
 | `README.md` | 使用 `Ascend 910 / AArch64` 的通用标签 | 无法确认是否为 910C 运行证据 | 增加 `Ascend 910C / A3` 的明确环境项 |
 | `env.md` | 硬件写成 `Ascend910 / AArch64` | 910B、910C 和其他型号可能被混用 | 改成真实设备型号、CANN 版本、驱动和固件组合 |
-| `tools/rsi/create_exp_campaign.py` | `soc: Ascend910B4` | 用户目标是 910C，campaign 可能误标硬件 | 改为 `Ascend910C`，同时保存 `target_hardware=910c` |
+| `tools/rsi/create_exp_campaign.py` | 从 `config/hardware_910c.yaml` 读取 `soc` 和 `target_hardware` | 硬件标签由配置统一管理 | 修改硬件时同步更新配置，并重新运行环境检查 |
 | CANNBench 提交参数 | 文档使用 `910c` | 这是平台标签，需要与本地 campaign 一致 | 所有 run 记录保存 `target_hardware=910c` |
 | Profile 结果 | 可能只记录设备编号 | 不足以复现硬件差异 | 同时保存 SoC、CANN、驱动、固件、频率和工具版本 |
 
-建议先增加一个统一的硬件描述文件。
+仓库已经提供统一的硬件描述文件，关键字段如下。
 
 ```yaml
-# config/hardware_910c.yaml
+# config/hardware_910c.yaml（实际字段名，关键字段节选）
+schema_version: 1
+name: ascend910c_a3
 soc: Ascend910C
 target_hardware: 910c
 architecture: A3
 cann_version: 9.1.0
-python: "3.12"
-torch_npu: "2.14.0"
-profilers:
-  - msprof
-  - npu-smi
-  - npu-compute
-  - npu-objdump
+python_version: "3.12"
+torch_version: "2.14"
+torch_npu_version: "2.14"
+runtime:
+  ascend_home_env: ASCEND_HOME_PATH
+  compiler: bisheng
+  required_commands: [npu-smi, msprof]
+profiling:
+  tools: [msprof, npu-compute, npu-objdump]
 ```
 
 每次 campaign、Profile、平台 Job 和报告都引用同一份硬件描述。这样可以避免把 910B4、910C、950PR 的结果放在同一张趋势图里。
@@ -231,9 +235,9 @@ reference:
   module: official-tasks/level2/rms_norm/golden.py
   entry: rms_norm
 validation:
-  cpu: "python -m tools.benchmarks.validate_all_cpu --levels level2"
-  npu: "python -m tools.benchmarks.validate_npu --levels level2"
-  package: "./build.sh && verify_submission_archive"
+  cpu_command: "python3 -m tools.benchmarks.validate_all_cpu --levels level2"
+  npu_command: "python3 -m tools.benchmarks.validate_npu --levels level2"
+  package_command: "./build.sh"
 promotion:
   require_compile_pass: true
   require_runtime_pass: true
@@ -653,8 +657,8 @@ artifacts: .artifacts/rsi/rms_norm/campaign-001
 
 #### P0，环境和契约统一
 
-- 修正 `Ascend910B4` 到 `Ascend910C`。
-- 增加 `config/hardware_910c.yaml`。
+- 确认 `config/hardware_910c.yaml` 的 `soc`、`target_hardware` 和工具链版本与真实设备一致。
+- 沿用并校验 `config/hardware_910c.yaml`。
 - 让 `env-check` 保存设备型号、CANN、驱动、固件和 Python 信息。
 - 固定官方题集版本和平台 `target_hardware=910c`。
 - 让 CPU 对拍、NPU 对拍、benchmark、打包和提交命令都能从 task card 读取。

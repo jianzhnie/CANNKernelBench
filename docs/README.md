@@ -44,6 +44,7 @@ docs/
 | 文档 | 内容 |
 | --- | --- |
 | [后端覆盖与 NPU 精度](reports/coverage_and_precision.md) | 三后端覆盖矩阵与 Ascend NPU 精度对拍结果 |
+| [Agent 后端和精度基线](reports/agent_backend_precision_baseline.md) | Agent 路由覆盖、CPU 对拍和 NPU Smoke 历史证据 |
 | [基线与优化迭代](reports/baseline_and_iterations.md) | L1/L2 基线、Level 1 迭代记录与平台提交状态 |
 
 ## 本地目录约定
