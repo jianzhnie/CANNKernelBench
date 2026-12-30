@@ -1,6 +1,12 @@
 """torch_npu backend with executable native implementations."""
 
+from functools import wraps
+
+import torch
+
+from .._operator_catalog import ALL_OPERATORS
 from ._native import *  # noqa: F403
+from ._native import __all__ as _native_all
 from ._runtime import (
     BACKEND_NAME,
     IMPLEMENTED_OPERATORS,
@@ -19,6 +25,32 @@ from .rms_norm import rms_norm
 from .softmax import softmax
 from .swi_glu import swi_glu
 
+
+def _guard_npu_operator(function):
+    """Require a tensor argument on Ascend before entering a backend route."""
+
+    @wraps(function)
+    def guarded(*args, **kwargs):
+        tensor = next(
+            (
+                value
+                for value in (*args, *kwargs.values())
+                if isinstance(value, torch.Tensor)
+            ),
+            None,
+        )
+        if tensor is None or tensor.device.type != "npu":
+            raise RuntimeError(f"torch_npu {function.__name__} require an Ascend NPU")
+        return function(*args, **kwargs)
+
+    return guarded
+
+
+for _operator_name in ALL_OPERATORS:
+    _operator = globals().get(_operator_name)
+    if callable(_operator):
+        globals()[_operator_name] = _guard_npu_operator(_operator)
+
 __all__ = [
     "BACKEND_NAME",
     "SUPPORTED_OPERATORS",
@@ -36,6 +68,4 @@ __all__ = [
     "cross_entropy_loss",
     "softmax",
 ]
-from ._native import __all__ as _native_all
-
 __all__.extend(_native_all)

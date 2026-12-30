@@ -21,7 +21,13 @@ def softmax(x: torch.Tensor, dim: int = -1) -> torch.Tensor:
     normalized_dim = dim if dim >= 0 else x.ndim + dim
     if normalized_dim < 0 or normalized_dim >= x.ndim:
         raise ValueError("dim is out of range")
-    return torch.softmax(x, dim=normalized_dim)
+    # The reference promotes half and bfloat16 inputs to FP32 for the reduction.
+    # Ascend's native half reduction can accumulate in a narrower format on
+    # long rows, so make the accumulation dtype explicit and cast once at the
+    # end.  This also avoids overflow and keeps large official rows stable.
+    compute = x.to(torch.float32) if x.dtype in (torch.float16, torch.bfloat16) else x
+    result = torch.softmax(compute, dim=normalized_dim)
+    return result.to(x.dtype) if result.dtype != x.dtype else result
 
 
 __all__ = ["softmax"]
