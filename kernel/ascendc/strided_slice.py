@@ -14,6 +14,8 @@ def strided_slice(*args: Any, **kwargs: Any) -> Any:
         for index, name in ((4, "begin_mask"), (5, "end_mask"), (6, "ellipsis_mask"),
                             (7, "shrink_axis_mask"), (8, "new_axis_mask"))
     ]
+    if input_values is None or input_values.device.type != "npu":
+        raise RuntimeError("Ascend C strided_slice require an Ascend NPU")
     if not (
         input_values is not None
         and input_values.device.type == "npu"
