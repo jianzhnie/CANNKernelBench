@@ -4,15 +4,13 @@ from typing import Any
 
 import torch
 
-from ._composite import run_reference
-
 def scatter(*args: Any, **kwargs: Any) -> Any:
     data = args[0] if args else kwargs.get("data")
     dim = args[1] if len(args) > 1 else kwargs.get("dim")
     indices = args[2] if len(args) > 2 else kwargs.get("indices")
     updates = args[3] if len(args) > 3 else kwargs.get("updates")
     reduce = args[4] if len(args) > 4 else kwargs.get("reduce")
-    if (
+    if not (
         data is not None
         and indices is not None
         and updates is not None
@@ -28,9 +26,8 @@ def scatter(*args: Any, **kwargs: Any) -> Any:
         and data.dtype in (torch.float32, torch.int32)
         and updates.dtype == data.dtype
     ):
-        from .runtime import launch_scatter_1d
-        return launch_scatter_1d(data, indices, updates)
-    from ..torch.indexing import scatter as reference
-    return run_reference(reference, args, kwargs)
+        raise ValueError("Ascend C scatter supports only update-only 1D dim-0 tensors")
+    from .runtime import launch_scatter_1d
+    return launch_scatter_1d(data, indices, updates)
 
 __all__=["scatter"]

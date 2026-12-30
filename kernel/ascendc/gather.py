@@ -5,14 +5,11 @@ from typing import Any
 
 import torch
 
-from ._composite import run_reference
-
-
 def gather(*args: Any, **kwargs: Any) -> Any:
     input_values = args[0] if args else kwargs.get("x", kwargs.get("input"))
     index_values = args[1] if len(args) > 1 else kwargs.get("index")
     dim = args[2] if len(args) > 2 else kwargs.get("dim", 0)
-    if (
+    if not (
         input_values is not None
         and index_values is not None
         and input_values.device.type == "npu"
@@ -26,9 +23,8 @@ def gather(*args: Any, **kwargs: Any) -> Any:
         # CANN 9.2. Keep BF16 gathers on the NPU reference implementation.
         and input_values.dtype in (torch.float16, torch.float32, torch.int32)
     ):
-        from .runtime import launch_gather_dim0
-        return launch_gather_dim0(input_values, index_values)
-    from ..torch.indexing import gather as reference
-    return run_reference(reference, args, kwargs)
+        raise ValueError("Ascend C gather supports matching 1D/2D dim-0 tensors with float16/float32/int32")
+    from .runtime import launch_gather_dim0
+    return launch_gather_dim0(input_values, index_values)
 
 __all__=["gather"]
