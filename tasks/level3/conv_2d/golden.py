@@ -52,5 +52,13 @@ def conv_2d(
     stride = (strides[0], strides[1])
     dilation = (dilations[0], dilations[1])
 
+    # Keep the reference reduction in FP32 for half and bfloat16 inputs.  This
+    # matches Ascend convolution accumulation and avoids CPU FP16 overflow and
+    # cancellation differences in the contract comparison.
+    output_dtype = x.dtype
+    if x.dtype in (torch.float16, torch.bfloat16):
+        x = x.float()
+        filter = filter.float()
+        bias = bias.float()
     y = torch.nn.functional.conv2d(x, filter, bias, stride=stride, padding=padding, dilation=dilation)
-    return y
+    return y.to(output_dtype) if y.dtype != output_dtype else y

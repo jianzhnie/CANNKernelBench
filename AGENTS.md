@@ -58,6 +58,20 @@ docker exec <container> bash -lc \
   'cd /home/jianzhnie/llmtuner/llm/CANNKernelBench && pytest -q'
 ```
 
+## 超节点管理
+
+每次启动或重试前，读取并遵守
+`/home/fdd/workspace/superpod_managements/AGENTS.md`，并在该目录下执行：
+
+```bash
+cd /home/fdd/workspace/superpod_managements || exit 1
+python3 -B cluster.py mode
+python3 -B cluster.py scope
+```
+
+管理时段、可用资源和操作流程以共享目录为准，不在本项目中写死。查询失败时
+暂停启动。任务全部结束后按原流程主动释放资源。
+
 ## 算子开发流程
 
 1. 阅读目标算子的 `desc.md`、`proto.yaml`、`cases.yaml` 和 `golden.py`。

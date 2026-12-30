@@ -637,12 +637,27 @@ def causal_conv1d_golden(
                 conv_states[write_cache_line][-(width-1):] = padded_input[boundary_idx: boundary_idx + width-1]
 
         # Step 3: 因果卷积
-        result = F.conv1d(
-            padded_input.transpose(0, 1).unsqueeze(0),   # (1, dim, width-1+seq_len)
-            weight.transpose(0, 1).unsqueeze(1),          # (dim, 1, width)
-            bias=None, stride=1, padding=0, groups=dim,
-        )
-        result = result.squeeze(0).transpose(0, 1)
+        try:
+            result = F.conv1d(
+                padded_input.float().transpose(0, 1).unsqueeze(0),   # (1, dim, width-1+seq_len)
+                weight.float().transpose(0, 1).unsqueeze(1),          # (dim, 1, width)
+                bias=None, stride=1, padding=0, groups=dim,
+            ).to(x.dtype)
+            result = result.squeeze(0).transpose(0, 1)
+        except RuntimeError as exc:
+            # Some oneDNN builds reject the large depthwise grouped-convolution
+            # shape used by the official 32768x512 case.  The direct windowed
+            # expression is mathematically identical and keeps the reference
+            # usable on that host.
+            message = str(exc).lower()
+            if not (
+                "illegal immediate parameter" in message
+                or "broken promise" in message
+                or "xbyak" in message
+            ):
+                raise
+            windows = padded_input.float().unfold(0, width, 1)
+            result = (windows * weight.float().transpose(0, 1).unsqueeze(0)).sum(-1).to(x.dtype)
         # Pangu v2：将初始填充段置零
         if conv_mode == 1:
             assert num_computed_tokens is not None

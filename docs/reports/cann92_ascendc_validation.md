@@ -78,3 +78,47 @@ docker exec hyper-parallel-cann9.2-env bash -lc \
 ## 配置差异
 
 `config/hardware_910c.yaml` 已更新为 CANN 9.2.1，仍保留项目的 `Ascend910C` / `910c` 目标标签和 A3 架构约束。容器实际探测到的设备标签是 `Ascend910`，配置的 `expected_chip_names` 同时接受 `Ascend910C` 和 `Ascend910`，因此本报告单独记录实际设备标签，不把它改写成 910C 设备证据。
+
+## 本轮 Ascend C 性能优化
+
+本轮只晋级经过精度验证的四个改动，源码仍保持独立 Ascend C C++ kernel。
+
+| 算子 | 优化路径 | 实测结果 |
+| --- | --- | --- |
+| `rms_norm` | 宽度不超过 2048 时使用 VECCALC 归约和向量乘法，尾部按八 lane 补齐 | `(256, 2048)` FP16 约 `0.16–0.21 ms`，`max_abs=1.953e-3` |
+| `dynamic_quant` | 对齐宽度使用 `Abs + ReduceMax`，INT8 舍入保留标量路径 | `1024×1024` FP16 `26.024 ms`，此前标量基线 `33.613 ms` |
+| `attention_residual` | BF16 对齐宽度使用五个 VECCALC 缓冲区，FP16 使用 score-cache 标量路径 | 官方 case 1/3/5 的 `max_abs` 为 `0`、`4.88e-4`、`0`，当前 case 1 中位延迟 `17.91 ms` |
+| `moe_gating_top_k_softmax` | 每行只计算一次最大值和 softmax 分母，保留 top-k 顺序和 tie-break | 官方首测中位延迟 `1072.63 µs`，标量基线 `1584.24 µs`，提升约 `32.3%`，level3 对拍 `103 pass / 0 fail` |
+
+所有 timing 都在 `hyper-parallel-cann9.2-env`、CANN 9.2.1、`TASK_QUEUE_ENABLE=0` 下完成，包含预热和同步。设计、原始 timing 和逐 case 对拍记录保存在 `.artifacts/rsi/rms_norm/vector_design/`、`.artifacts/rsi/dynamic_quant/vector_design/`、`.artifacts/rsi/attention_residual/vector_design/` 和 `.artifacts/rsi/moe_gating_top_k_softmax/vector_design/`。
+
+评估过 `tensor_program_vm` 的向量化候选，但 Level 5 对拍出现 19 个失败，已回退到标量实现。`nms` 和 `lstm` 当前实现存在排序依赖或矩阵乘瓶颈，未晋级未经工作区级验证的改动。
+
+`msprof` 尝试因容器 profiling 权限返回 `Operation not permitted`，因此本轮只报告同步重复 timing，不把 profiler 结果作为性能证据。
+
+## 当前 Ascend C 本地评分与性能汇总
+
+在 CANN 9.2.1 容器中使用 `tools/rsi/score_cannbench_local.py` 检查当前 Ascend C 测量表。当前工作区没有平台对齐的 `baseline_us` 和 `hardware_us` 锚点，因此评分结果为 `local_hap_score=UNDETERMINED`，脚本输出 `local_target_reached=false reason=reference_invalid`。旧的 `score_all_local.py` 诊断值 `9421.243` 不属于当前 HAP 评分口径。
+
+### 平台锚点子集复核
+
+历史成功 Job `job_f8364340e558` 的 Exp 结果逐 case 返回了平台
+`baseline_perf_us` 和 `t_hw_us`，两者均标记为 `metadata/910c.json`。这些值已
+导出到 `.artifacts/rsi/platform/official_tasks_2.1.1_910c_exp_baseline_hardware.tsv`。
+在同一 CANN 9.2.1 容器重新测量 Ascend C Exp 的 20 个公开 case，并用这些平台
+锚点合并得到
+`.artifacts/rsi/platform/current_ascendc_exp_910c_measurements_910c.tsv`。
+
+```text
+weight_profile=2
+perf_metric=eq3
+local_hap_score=33.657054
+local_target=10000 target_reached=false
+platform_target=8000
+```
+
+该数值是 20 个 Exp case 的有效 HAP 子集分数，不是 60 算子的全量分数。其余
+59 个算子的真实平台锚点仍需平台 benchmark bundle 权限或新的正式 Ascend C
+Job，不能用旧版 CPU/NPU 诊断值替代。
+
+首测元素上限为 100,000，60 个算子中 8 个完成同步计时，52 个因首测规模超过上限跳过。逐算子结果见 `.artifacts/rsi/current_ascendc_performance_summary.md`，原始 TSV 见 `.artifacts/rsi/current_ascendc_benchmark_100k.tsv`。
