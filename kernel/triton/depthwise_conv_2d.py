@@ -1,11 +1,7 @@
-"""Triton-Ascend entry point for ``depthwise_conv_2d``."""
-
-from __future__ import annotations
+"""Native NPU implementation for ``depthwise_conv_2d``."""
 
 import torch
-
-from ..torch.depthwise_conv_2d import depthwise_conv_2d as _reference
-from ._composite import run_reference
+import torch.nn.functional as functional
 
 
 def depthwise_conv_2d(
@@ -18,18 +14,27 @@ def depthwise_conv_2d(
     dilation: list[int],
     groups: int,
 ) -> torch.Tensor:
-    """Compute depthwise convolution with the exact task reference."""
-
+    """Compute depthwise convolution directly on the NPU."""
     if x.device.type != "npu":
-        raise RuntimeError(
-            "Triton-Ascend depthwise_conv_2d require an Ascend NPU"
-        )
-    return run_reference(
-        _reference,
-        (x, weight, bias, kernelSize, stride, padding, dilation, groups),
-        {},
-        host_fallback=False,
+        raise RuntimeError("Triton-Ascend depthwise_conv_2d require an Ascend NPU")
+    if len(kernelSize) != 2 or len(stride) != 2 or len(padding) != 2 or len(dilation) != 2:
+        raise ValueError("kernelSize, stride, padding and dilation must have length two")
+    output_dtype = x.dtype
+    work_x, work_weight, work_bias = x, weight, bias
+    if x.dtype in (torch.float16, torch.bfloat16):
+        work_x = x.to(torch.float32)
+        work_weight = weight.to(torch.float32)
+        work_bias = bias.to(torch.float32)
+    result = functional.conv2d(
+        work_x,
+        work_weight.unsqueeze(1),
+        work_bias,
+        stride=tuple(stride),
+        padding=tuple(padding),
+        dilation=tuple(dilation),
+        groups=groups,
     )
+    return result.to(output_dtype)
 
 
 __all__ = ["depthwise_conv_2d"]
