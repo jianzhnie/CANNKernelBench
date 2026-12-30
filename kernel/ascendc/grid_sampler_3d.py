@@ -6,18 +6,16 @@ from ._composite import run_reference
 
 
 def _reflect_coordinate(coordinate: torch.Tensor, size: int, align_corners: bool) -> torch.Tensor:
-    """Apply PyTorch's reflection padding rule with FP16 arithmetic."""
-    twice_low = 0 if align_corners else -1
-    twice_high = 2 * (size - 1) if align_corners else 2 * size - 1
-    minimum = twice_low / 2
-    span = (twice_high - twice_low) / 2
-    inside = (coordinate >= 0) & (coordinate <= size - 1)
-    distance = torch.abs(coordinate - minimum)
-    extra = torch.remainder(distance, span)
-    flips = torch.floor(distance / span).to(torch.int64).remainder(2) == 1
-    reflected = torch.where(flips, span - extra, extra) + minimum
-    reflected = reflected.clamp(0, size - 1)
-    return torch.where(inside, coordinate, reflected)
+    """Apply PyTorch's reflection padding rule in continuous pixel space."""
+    if size <= 1:
+        return torch.zeros_like(coordinate)
+    if align_corners:
+        period = float(2 * (size - 1))
+        reflected = torch.remainder(coordinate, period)
+        return torch.where(reflected <= size - 1, reflected, period - reflected)
+    period = float(2 * size)
+    reflected = torch.remainder(coordinate + 0.5, period)
+    return torch.where(reflected < size, reflected, period - reflected) - 0.5
 
 
 def _bilinear_fp16_npu(
@@ -35,7 +33,7 @@ def _bilinear_fp16_npu(
     """
     batch, channels, input_depth, input_height, input_width = input_values.shape
     output_depth, output_height, output_width = grid.shape[1:4]
-    coordinate = grid.contiguous()
+    coordinate = grid.float().contiguous()
 
     def unnormalize(value: torch.Tensor, size: int) -> torch.Tensor:
         if align_corners:
@@ -64,7 +62,9 @@ def _bilinear_fp16_npu(
     wy = y - y0
     wz = z - z0
 
-    flattened = input_values.reshape(batch, channels, input_depth * input_height * input_width)
+    flattened = input_values.float().reshape(
+        batch, channels, input_depth * input_height * input_width
+    )
     values = []
     for depth_index in (z0, z1):
         for height_index in (y0, y1):
@@ -103,10 +103,10 @@ def _bilinear_fp16_npu(
         wy * (1 - wx) * wz,
         wy * wx * wz,
     )
-    output = torch.zeros_like(values[0])
+    output = torch.zeros_like(values[0], dtype=torch.float32)
     for sampled, weight in zip(values, weights, strict=True):
         output = output + sampled * weight.unsqueeze(1)
-    return output
+    return output.to(input_values.dtype)
 
 
 def grid_sampler_3d(*args: Any, **kwargs: Any) -> Any:
