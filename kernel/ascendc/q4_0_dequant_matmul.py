@@ -2,7 +2,6 @@
 from __future__ import annotations
 from typing import Any
 import torch
-from ._composite import run_reference
 
 def q4_0_dequant_matmul(*args: Any, **kwargs: Any) -> Any:
     x = args[0] if args else kwargs.get("x")
@@ -19,7 +18,6 @@ def q4_0_dequant_matmul(*args: Any, **kwargs: Any) -> Any:
         and quant_type == "q4_0"):
         from .runtime import launch_q4_0_dequant_matmul
         return launch_q4_0_dequant_matmul(x, qweight, scales, int(out_features), int(in_features))
-    from ..torch.q4_0_dequant_matmul import q4_0_dequant_matmul as reference
-    return run_reference(reference, args, kwargs)
+    raise RuntimeError("Ascend C q4_0_dequant_matmul require an Ascend NPU")
 
 __all__=["q4_0_dequant_matmul"]

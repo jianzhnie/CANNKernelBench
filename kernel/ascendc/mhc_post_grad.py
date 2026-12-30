@@ -2,7 +2,6 @@
 from __future__ import annotations
 from typing import Any
 import torch
-from ._composite import run_reference
 
 def mhc_post_grad(*args: Any, **kwargs: Any) -> Any:
     grad_output = args[0] if args else kwargs.get("grad_output")
@@ -16,7 +15,6 @@ def mhc_post_grad(*args: Any, **kwargs: Any) -> Any:
         and grad_output.numel() <= 100_000 and x.shape == grad_output.shape):
         from .runtime import launch_mhc_post_grad
         return launch_mhc_post_grad(grad_output, x, h_res, h_out, h_post)
-    from ..torch.mhc_post_grad import mhc_post_grad as reference
-    return run_reference(reference, args, kwargs)
+    raise RuntimeError("Ascend C mhc_post_grad require an Ascend NPU")
 
 __all__ = ["mhc_post_grad"]

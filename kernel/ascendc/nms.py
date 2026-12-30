@@ -2,7 +2,6 @@
 from __future__ import annotations
 from typing import Any
 import torch
-from ._composite import run_reference
 
 def nms(*args: Any, **kwargs: Any) -> Any:
     boxes = args[0] if args else kwargs.get("boxes")
@@ -11,7 +10,6 @@ def nms(*args: Any, **kwargs: Any) -> Any:
     if boxes is not None and scores is not None and boxes.device.type == "npu" and boxes.dtype == torch.float32:
         from .runtime import launch_nms
         return launch_nms(boxes, scores, threshold)
-    from ..torch.nms import nms as reference
-    return run_reference(reference, args, kwargs)
+    raise RuntimeError("Ascend C nms require an Ascend NPU")
 
 __all__=["nms"]

@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from typing import Any
 
-from ._composite import run_reference
 
 
 def aggregate_hidden_grad(*args: Any, **kwargs: Any) -> Any:
@@ -26,16 +25,10 @@ def aggregate_hidden_grad(*args: Any, **kwargs: Any) -> Any:
         and weight.shape == (3, grad_output.shape[-1])
         and (mask is None or mask.shape == (grad_output.shape[1], grad_output.shape[0]))
     ):
-        if int(grad_output.numel()) > 5_000_000:
-            from ..torch.aggregate_hidden_grad import aggregate_hidden_grad as reference
-
-            return run_reference(reference, args, kwargs)
         from .runtime import launch_aggregate_hidden_grad
 
         return launch_aggregate_hidden_grad(grad_output, input_values, weight, mask)
-    from ..torch.aggregate_hidden_grad import aggregate_hidden_grad as reference
-
-    return run_reference(reference, args, kwargs)
+    raise RuntimeError("Ascend C aggregate_hidden_grad require an Ascend NPU")
 
 
 __all__ = ["aggregate_hidden_grad"]

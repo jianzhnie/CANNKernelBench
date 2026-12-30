@@ -2,7 +2,6 @@
 from __future__ import annotations
 from typing import Any
 import torch
-from ._composite import run_reference
 
 def dequant_swiglu_quant(*args: Any, **kwargs: Any) -> Any:
     x = args[0] if args else kwargs.get("x")
@@ -16,7 +15,6 @@ def dequant_swiglu_quant(*args: Any, **kwargs: Any) -> Any:
              or (x.dtype != torch.int32 and weight_scale is None and activation_scale is None))):
         from .runtime import launch_dequant_swiglu_quant
         return launch_dequant_swiglu_quant(x, weight_scale, activation_scale, quant_scale, bool(activate_left))
-    from ..torch.dequant_swiglu_quant import dequant_swiglu_quant as reference
-    return run_reference(reference, args, kwargs)
+    raise RuntimeError("Ascend C dequant_swiglu_quant require an Ascend NPU")
 
 __all__=["dequant_swiglu_quant"]

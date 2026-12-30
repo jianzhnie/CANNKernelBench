@@ -5,7 +5,6 @@ from __future__ import annotations
 from typing import Any
 import torch
 
-from ._composite import run_reference
 
 
 def lstm(*args: Any, **kwargs: Any) -> Any:
@@ -29,9 +28,7 @@ def lstm(*args: Any, **kwargs: Any) -> Any:
         and int(proj_size) == 0 and x.numel() <= 200_000):
         from .runtime import launch_lstm
         return launch_lstm(x, weight_ih[0], weight_hh[0], None if bias_ih is None else bias_ih[0], None if bias_hh is None else bias_hh[0], h0, c0, bool(batch_first), int(input_size), int(hidden_size))
-    from ..torch.lstm import lstm as reference
-
-    return run_reference(reference, args, kwargs)
+    raise RuntimeError("Ascend C lstm require an Ascend NPU")
 
 
 __all__ = ["lstm"]

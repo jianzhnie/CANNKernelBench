@@ -4,7 +4,6 @@ from typing import Any
 
 import torch
 
-from ._composite import run_reference
 
 def apply_rotary_pos_emb(*args: Any, **kwargs: Any) -> Any:
     query = args[0] if args else kwargs.get("query")
@@ -34,7 +33,6 @@ def apply_rotary_pos_emb(*args: Any, **kwargs: Any) -> Any:
     ):
         from .runtime import launch_rope
         return launch_rope(query, key, cosine, sine, int(layout), rotary_mode == "interleaved")
-    from ..torch.fused import apply_rotary_pos_emb as reference
-    return run_reference(reference, args, kwargs)
+    raise RuntimeError("Ascend C apply_rotary_pos_emb require an Ascend NPU")
 
 __all__=["apply_rotary_pos_emb"]

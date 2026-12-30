@@ -2,7 +2,6 @@
 from __future__ import annotations
 from typing import Any
 import torch
-from ._composite import run_reference
 
 def engram_gate_fusion(*args: Any, **kwargs: Any) -> Any:
     keys = args[0] if args else kwargs.get("keys")
@@ -13,7 +12,6 @@ def engram_gate_fusion(*args: Any, **kwargs: Any) -> Any:
         from .runtime import launch_engram
         state = args[7] if len(args) > 7 else kwargs.get("conv_state")
         return launch_engram(keys, hidden, value, args[3], args[4], args[5], args[6], state, attrs)
-    from ..torch.engram_gate_fusion import engram_gate_fusion as reference
-    return run_reference(reference, args, kwargs)
+    raise RuntimeError("Ascend C engram_gate_fusion require an Ascend NPU")
 
 __all__=["engram_gate_fusion"]

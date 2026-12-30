@@ -2,7 +2,6 @@
 from __future__ import annotations
 from typing import Any
 import torch
-from ._composite import run_reference
 
 def compressed_sparse_attention_core(*args: Any, **kwargs: Any) -> Any:
     query = args[0] if args else kwargs.get("query")
@@ -17,7 +16,6 @@ def compressed_sparse_attention_core(*args: Any, **kwargs: Any) -> Any:
         from .runtime import launch_compressed_sparse
         actual_scale = float(scale) if float(scale) > 0 else query.shape[-1] ** -0.5
         return launch_compressed_sparse(query, compressed, window, indices, sink, int(query_start), actual_scale)
-    from ..torch.compressed_sparse_attention_core import compressed_sparse_attention_core as reference
-    return run_reference(reference, args, kwargs)
+    raise RuntimeError("Ascend C compressed_sparse_attention_core require an Ascend NPU")
 
 __all__=["compressed_sparse_attention_core"]

@@ -2,7 +2,6 @@
 from __future__ import annotations
 from typing import Any
 import torch
-from ._composite import run_reference
 
 def mhc_sinkhorn(*args: Any, **kwargs: Any) -> Any:
     comb = args[0] if args else kwargs.get("comb")
@@ -13,7 +12,6 @@ def mhc_sinkhorn(*args: Any, **kwargs: Any) -> Any:
         and int(iter_step) > 1 and float(comb.detach().abs().amax().cpu()) <= 100.0):
         from .runtime import launch_mhc_sinkhorn
         return launch_mhc_sinkhorn(comb, int(iter_step), float(eps))
-    from ..torch.mhc_sinkhorn import mhc_sinkhorn as reference
-    return run_reference(reference, args, kwargs)
+    raise RuntimeError("Ascend C mhc_sinkhorn require an Ascend NPU")
 
 __all__=["mhc_sinkhorn"]

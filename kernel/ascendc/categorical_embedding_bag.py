@@ -2,7 +2,6 @@
 from __future__ import annotations
 from typing import Any
 import torch
-from ._composite import run_reference
 
 def categorical_embedding_bag(*args: Any, **kwargs: Any) -> Any:
     indices = args[0] if args else kwargs.get("indices")
@@ -13,7 +12,6 @@ def categorical_embedding_bag(*args: Any, **kwargs: Any) -> Any:
     if indices is not None and table is not None and table.device.type == "npu" and table.dtype == torch.float32:
         from .runtime import launch_categorical_embedding_bag
         return launch_categorical_embedding_bag(indices, table, bias, mean_pool, padding_idx)
-    from ..torch.categorical_embedding_bag import categorical_embedding_bag as reference
-    return run_reference(reference, args, kwargs)
+    raise RuntimeError("Ascend C categorical_embedding_bag require an Ascend NPU")
 
 __all__=["categorical_embedding_bag"]

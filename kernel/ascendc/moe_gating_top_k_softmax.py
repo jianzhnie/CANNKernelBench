@@ -2,7 +2,6 @@
 from __future__ import annotations
 from typing import Any
 import torch
-from ._composite import run_reference
 
 def moe_gating_top_k_softmax(*args: Any, **kwargs: Any) -> Any:
     x = args[0] if args else kwargs.get("x")
@@ -12,7 +11,6 @@ def moe_gating_top_k_softmax(*args: Any, **kwargs: Any) -> Any:
         and x.ndim >= 2 and 0 < int(k) <= x.shape[-1]):
         from .runtime import launch_moe_gating_top_k_softmax
         return launch_moe_gating_top_k_softmax(x, finished, int(k))
-    from ..torch.moe_gating_top_k_softmax import moe_gating_top_k_softmax as reference
-    return run_reference(reference, args, kwargs)
+    raise RuntimeError("Ascend C moe_gating_top_k_softmax require an Ascend NPU")
 
 __all__=["moe_gating_top_k_softmax"]

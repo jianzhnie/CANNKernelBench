@@ -2,7 +2,6 @@
 from __future__ import annotations
 from typing import Any
 import torch
-from ._composite import run_reference
 
 def scatter_block_update(*args: Any, **kwargs: Any) -> Any:
     input_values = args[0] if args else kwargs.get("input")
@@ -13,7 +12,6 @@ def scatter_block_update(*args: Any, **kwargs: Any) -> Any:
             and input_values.is_contiguous() and updates.is_contiguous()):
         from .runtime import launch_scatter_block_update
         return launch_scatter_block_update(input_values, indices, updates)
-    from ..torch.scatter_block_update import scatter_block_update as reference
-    return run_reference(reference, args, kwargs)
+    raise RuntimeError("Ascend C scatter_block_update require an Ascend NPU")
 
 __all__=["scatter_block_update"]

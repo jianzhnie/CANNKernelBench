@@ -4,7 +4,6 @@ from typing import Any
 
 import torch
 
-from ._composite import run_reference
 
 def kv_cache_append(*args: Any, **kwargs: Any) -> Any:
     k_cache = args[0] if args else kwargs.get("k_cache")
@@ -25,7 +24,6 @@ def kv_cache_append(*args: Any, **kwargs: Any) -> Any:
     ):
         from .runtime import launch_kv_cache_append
         return launch_kv_cache_append(k_cache, v_cache, new_k, new_v, slot_mapping)
-    from ..torch.kv_cache_append import kv_cache_append as reference
-    return run_reference(reference, args, kwargs)
+    raise RuntimeError("Ascend C kv_cache_append require an Ascend NPU")
 
 __all__=["kv_cache_append"]
