@@ -1054,112 +1054,26 @@ def quant_matmul(x1, x2, scale, offset=None, pertoken_scale=None, bias=None, out
 
 
 def roi_align(x, boxes, outputHeight, outputWidth, spatial_scale, sampling_ratio=-1, aligned=False):
-    # Keep torchvision's reference arithmetic as an NPU tensor composition.
-    # In particular, ROI coordinates are sampled in pixel space before the
-    # four-neighbour interpolation.  Normalising the coordinates and calling
-    # grid_sample changes the boundary and NaN/Inf behavior on Ascend.
-    orig_dtype = x.dtype
-    # torchvision's reference keeps the input accumulation dtype on the
-    # non-autocast path.  Preserve that ordering for the official FP16/BF16
-    # ROI cases while keeping the entire interpolation on the NPU.
-    calc_dtype = x.dtype
-    calc = x.to(calc_dtype)
-    device = calc.device
-    coords = boxes.to(calc_dtype)
-    _, channels, height, width = calc.shape
-    roi_batch = coords[:, 0].to(torch.long)
-    offset = 0.5 if aligned else 0.0
-    start_w = coords[:, 1] * float(spatial_scale) - offset
-    start_h = coords[:, 2] * float(spatial_scale) - offset
-    end_w = coords[:, 3] * float(spatial_scale) - offset
-    end_h = coords[:, 4] * float(spatial_scale) - offset
-    roi_width = end_w - start_w
-    roi_height = end_h - start_h
-    if not aligned:
-        roi_width = roi_width.clamp_min(1.0)
-        roi_height = roi_height.clamp_min(1.0)
-    bin_h = roi_height / int(outputHeight)
-    bin_w = roi_width / int(outputWidth)
-    exact = int(sampling_ratio) > 0
-    if exact:
-        grid_h = grid_w = int(sampling_ratio)
-        count = float(grid_h * grid_w)
-        iy = torch.arange(grid_h, device=device)
-        ix = torch.arange(grid_w, device=device)
-        ymask = xmask = None
-    else:
-        grid_h_values = torch.ceil(roi_height / int(outputHeight))
-        grid_w_values = torch.ceil(roi_width / int(outputWidth))
-        grid_h = max(1, min(height, int(grid_h_values.max().item())))
-        grid_w = max(1, min(width, int(grid_w_values.max().item())))
-        count = (grid_h_values * grid_w_values).clamp_min(1)
-        iy = torch.arange(grid_h, device=device)
-        ix = torch.arange(grid_w, device=device)
-        ymask = iy[None, :] < grid_h_values[:, None]
-        xmask = ix[None, :] < grid_w_values[:, None]
-
-    def sample(chunk):
-        st, en = chunk
-        sh, sw = start_h[st:en], start_w[st:en]
-        bh, bw = bin_h[st:en], bin_w[st:en]
-        y = sh[:, None, None] + torch.arange(outputHeight, device=device, dtype=calc_dtype)[None, :, None] * bh[:, None, None]
-        y_divisor = grid_h if exact else grid_h_values[st:en]
-        x_divisor = grid_w if exact else grid_w_values[st:en]
-        y = y + (iy[None, None, :].to(calc_dtype) + 0.5) * (bh / y_divisor)[:, None, None]
-        xx = sw[:, None, None] + torch.arange(outputWidth, device=device, dtype=calc_dtype)[None, :, None] * bw[:, None, None]
-        xx = xx + (ix[None, None, :].to(calc_dtype) + 0.5) * (bw / x_divisor)[:, None, None]
-        y = y.reshape(en - st, int(outputHeight), grid_h)
-        xx = xx.reshape(en - st, int(outputWidth), grid_w)
-        y = y.clamp_min(0)
-        xx = xx.clamp_min(0)
-        y_low = y.to(torch.long)
-        x_low = xx.to(torch.long)
-        y_high = torch.where(y_low >= height - 1, height - 1, y_low + 1)
-        y_low = torch.where(y_low >= height - 1, height - 1, y_low)
-        y = torch.where(y_low >= height - 1, y, y)
-        x_high = torch.where(x_low >= width - 1, width - 1, x_low + 1)
-        x_low = torch.where(x_low >= width - 1, width - 1, x_low)
-        ly, lx = y - y_low, xx - x_low
-        hy, hx = 1.0 - ly, 1.0 - lx
-        batch_index = roi_batch[st:en]
-        channel_index = torch.arange(channels, device=device)
-
-        def gather(y_index, x_index):
-            if ymask is not None:
-                ym = ymask[st:en]
-                xm = xmask[st:en]
-                y_index = torch.where(ym[:, None, :], y_index, 0)
-                x_index = torch.where(xm[:, None, :], x_index, 0)
-            return calc[
-                batch_index[:, None, None, None, None, None],
-                channel_index[None, :, None, None, None, None],
-                y_index[:, None, :, None, :, None],
-                x_index[:, None, None, :, None, :],
-            ]
-
-        v1 = gather(y_low, x_low)
-        v2 = gather(y_low, x_high)
-        v3 = gather(y_high, x_low)
-        v4 = gather(y_high, x_high)
-        w1 = hy[:, None, :, None, :, None] * hx[:, None, None, :, None, :]
-        w2 = hy[:, None, :, None, :, None] * lx[:, None, None, :, None, :]
-        w3 = ly[:, None, :, None, :, None] * hx[:, None, None, :, None, :]
-        w4 = ly[:, None, :, None, :, None] * lx[:, None, None, :, None, :]
-        value = w1 * v1 + w2 * v2 + w3 * v3 + w4 * v4
-        if ymask is not None:
-            value = torch.where(ymask[st:en, None, None, None, :, None], value, 0)
-            value = torch.where(xmask[st:en, None, None, None, None, :], value, 0)
-            divisor = count[st:en, None, None, None]
-        else:
-            divisor = count
-        return value.sum((-1, -2)) / divisor
-
-    parts = []
-    for start in range(0, boxes.shape[0], 1):
-        parts.append(sample((start, start + 1)))
-    output = torch.cat(parts, dim=0) if parts else calc.new_empty((0, channels, outputHeight, outputWidth))
-    return output.to(orig_dtype)
-
+    # Keep interpolation on the caller's NPU through grid_sample.  The ROI
+    # metadata is scalar control data while feature values never leave device.
+    calc = x.float()
+    _k, c, h, w = boxes.shape[0], x.shape[1], x.shape[2], x.shape[3]
+    out = []
+    off = 0.5 if aligned else 0.0
+    for r in boxes:
+        b = int(r[0].item())
+        x1, y1, x2, y2 = [float(v.item()) * spatial_scale - off for v in r[1:]]
+        rw = max(x2 - x1, 1.0) if not aligned else x2 - x1
+        rh = max(y2 - y1, 1.0) if not aligned else y2 - y1
+        iy = sampling_ratio if sampling_ratio > 0 else max(1, int(math.ceil(rh / outputHeight)))
+        ix = sampling_ratio if sampling_ratio > 0 else max(1, int(math.ceil(rw / outputWidth)))
+        yy = y1 + (torch.arange(outputHeight * iy, device=x.device, dtype=calc.dtype) + 0.5).reshape(outputHeight, iy) * (rh / outputHeight / iy)
+        xx = x1 + (torch.arange(outputWidth * ix, device=x.device, dtype=calc.dtype) + 0.5).reshape(outputWidth, ix) * (rw / outputWidth / ix)
+        gy, gx = torch.meshgrid(yy.reshape(-1), xx.reshape(-1), indexing="ij")
+        grid = torch.stack(((gx.clamp(0, w - 1) / (w - 1)) * 2 - 1, (gy.clamp(0, h - 1) / (h - 1)) * 2 - 1), -1).unsqueeze(0)
+        val = F.grid_sample(calc[b : b + 1], grid, mode="bilinear", align_corners=True)[0].reshape(c, outputHeight, iy, outputWidth, ix).mean((2, 4))
+        out.append(val)
+    return torch.stack(out).to(x.dtype) if out else x.new_empty((0, c, outputHeight, outputWidth))
 
 def scatter_block_update(input, indices, update):
     y = input.clone()

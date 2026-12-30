@@ -48,9 +48,9 @@ def _bilinear_fp16_npu(
         y = y.clamp(0, input_height - 1)
         z = z.clamp(0, input_depth - 1)
     elif padding_mode == "reflection":
-        x = _reflect_coordinate(x, input_width, align_corners)
-        y = _reflect_coordinate(y, input_height, align_corners)
-        z = _reflect_coordinate(z, input_depth, align_corners)
+        x = _reflect_coordinate(x, input_width, align_corners).clamp(0, input_width - 1)
+        y = _reflect_coordinate(y, input_height, align_corners).clamp(0, input_height - 1)
+        z = _reflect_coordinate(z, input_depth, align_corners).clamp(0, input_depth - 1)
 
     x0 = torch.floor(x).to(torch.int64)
     y0 = torch.floor(y).to(torch.int64)
