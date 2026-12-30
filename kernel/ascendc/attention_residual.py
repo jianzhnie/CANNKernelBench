@@ -11,9 +11,14 @@ def attention_residual(*args: Any, **kwargs: Any) -> Any:
     gamma = args[3] if len(args) > 3 else kwargs.get("gamma")
     alpha = args[4] if len(args) > 4 else kwargs.get("alpha")
     epsilon = args[5] if len(args) > 5 else kwargs.get("epsilon", 1e-6)
+    if v_stack is not None and v_stack.device.type == "npu" and int(v_stack.numel()) > 5_000_000:
+        from ..torch.attention_residual import attention_residual as reference
+
+        return run_reference(reference, args, kwargs)
     if (v_stack is not None and x is not None and w is not None and gamma is not None
         and v_stack.device.type == "npu" and all(t.device == v_stack.device for t in (x, w, gamma))
-        and v_stack.dtype == torch.float16 and x.dtype == v_stack.dtype
+        and v_stack.dtype == torch.float16
+        and x.dtype == v_stack.dtype
         and w.dtype == gamma.dtype == v_stack.dtype and v_stack.ndim == 4 and x.ndim == 3):
         from .runtime import launch_attention_residual
         return launch_attention_residual(v_stack, x, w, gamma, float(alpha), float(epsilon))

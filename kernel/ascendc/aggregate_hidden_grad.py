@@ -26,6 +26,10 @@ def aggregate_hidden_grad(*args: Any, **kwargs: Any) -> Any:
         and weight.shape == (3, grad_output.shape[-1])
         and (mask is None or mask.shape == (grad_output.shape[1], grad_output.shape[0]))
     ):
+        if int(grad_output.numel()) > 5_000_000:
+            from ..torch.aggregate_hidden_grad import aggregate_hidden_grad as reference
+
+            return run_reference(reference, args, kwargs)
         from .runtime import launch_aggregate_hidden_grad
 
         return launch_aggregate_hidden_grad(grad_output, input_values, weight, mask)

@@ -13,10 +13,10 @@ def mhc_post_grad(*args: Any, **kwargs: Any) -> Any:
     if (grad_output is not None and x is not None and h_res is not None and h_out is not None and h_post is not None
         and grad_output.device.type == "npu" and all(t.device == grad_output.device for t in (x, h_res, h_out, h_post))
         and grad_output.dtype in (torch.float16, torch.bfloat16, torch.float32)
-        and grad_output.numel() <= 200_000 and x.shape == grad_output.shape):
+        and grad_output.numel() <= 100_000 and x.shape == grad_output.shape):
         from .runtime import launch_mhc_post_grad
         return launch_mhc_post_grad(grad_output, x, h_res, h_out, h_post)
     from ..torch.mhc_post_grad import mhc_post_grad as reference
-    return run_reference(reference, args, kwargs)
+    return run_reference(reference, args, kwargs, host_fallback=True)
 
 __all__ = ["mhc_post_grad"]

@@ -12,9 +12,11 @@ def fused_causal_conv1d(*args: Any, **kwargs: Any) -> Any:
         query_start = args[3] if len(args) > 3 else kwargs.get("query_start_loc")
         cache_indices = args[4] if len(args) > 4 else kwargs.get("cache_indices")
         num_computed = args[6] if len(args) > 6 else kwargs.get("num_computed_tokens")
-        activation = args[11] if len(args) > 11 else kwargs.get("activation")
-        residual = args[14] if len(args) > 14 else kwargs.get("residual_connection", 1)
-        conv_mode = args[16] if len(args) > 16 else kwargs.get("conv_mode", 1)
+        # Positional ordering follows tasks/level4/fused_causal_conv1d/proto.yaml.
+        # The activation and run_mode fields come after the integer controls.
+        activation = args[16] if len(args) > 16 else kwargs.get("activation")
+        residual = args[12] if len(args) > 12 else kwargs.get("residual_connection", 1)
+        conv_mode = args[14] if len(args) > 14 else kwargs.get("conv_mode", 1)
         if (x.device.type == "npu" and x.ndim == 2 and x.dtype in (torch.float16, torch.bfloat16, torch.float32)
             and weight.ndim == 2 and states.ndim == 3 and query_start is None
             and (cache_indices is None or (cache_indices.ndim == 1 and cache_indices.numel() == 1))
@@ -25,6 +27,6 @@ def fused_causal_conv1d(*args: Any, **kwargs: Any) -> Any:
             computed = 0 if num_computed is None else int(num_computed.reshape(-1)[0].item())
             return launch_fused_causal_conv(x, weight, states, slot, computed, bool(residual), activation, int(conv_mode))
     from ..torch.fused_causal_conv1d import fused_causal_conv1d as reference
-    return run_reference(reference, args, kwargs)
+    return run_reference(reference, args, kwargs, host_fallback=True)
 
 __all__=["fused_causal_conv1d"]

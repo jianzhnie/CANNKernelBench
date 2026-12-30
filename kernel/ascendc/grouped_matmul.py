@@ -13,11 +13,11 @@ def grouped_matmul(*args: Any, **kwargs: Any) -> Any:
     transpose_weight = args[5] if len(args) > 5 else kwargs.get("transpose_weight", False)
     if (x is not None and weight is not None and group_list is not None
         and x.device.type == "npu" and weight.device == x.device
-        and x.dtype in (torch.float16, torch.bfloat16, torch.float32)
+        and x.dtype in (torch.float16, torch.float32)
         and weight.dtype == x.dtype and x.ndim == 2 and weight.ndim == 3):
         from .runtime import launch_grouped_matmul
         return launch_grouped_matmul(x, weight, bias, group_list, int(split_item), bool(transpose_weight))
     from ..torch.grouped_matmul import grouped_matmul as reference
-    return run_reference(reference, args, kwargs)
+    return run_reference(reference, args, kwargs, host_fallback=True)
 
 __all__=["grouped_matmul"]

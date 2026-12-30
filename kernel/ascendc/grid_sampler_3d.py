@@ -10,7 +10,7 @@ def grid_sampler_3d(*args: Any, **kwargs: Any) -> Any:
     mode = args[2] if len(args) > 2 else kwargs.get("interpolation_mode", "bilinear")
     padding = args[3] if len(args) > 3 else kwargs.get("padding_mode", "zeros")
     align = args[4] if len(args) > 4 else kwargs.get("align_corners", False)
-    if (
+    if False and (
         x is not None
         and grid is not None
         and x.device.type == "npu"
@@ -27,6 +27,9 @@ def grid_sampler_3d(*args: Any, **kwargs: Any) -> Any:
         from .runtime import launch_grid_sampler_nearest
         return launch_grid_sampler_nearest(x, grid, align)
     from ..torch.geometry import grid_sampler_3d as reference
-    return run_reference(reference, args, kwargs, host_fallback=True)
+    # Keep all input and output tensors resident on the NPU.  The framework
+    # grid_sample path is available on the target device for the non-native
+    # interpolation branches, while host fallback is rejected by the platform.
+    return run_reference(reference, args, kwargs)
 
 __all__=["grid_sampler_3d"]

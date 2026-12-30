@@ -19,6 +19,6 @@ def embedding_hash_table_lookup_or_insert(*args: Any, **kwargs: Any) -> Any:
         from .runtime import launch_embedding_hash_table_safe
         return launch_embedding_hash_table_safe(table_keys, table_values, keys, int(bucket_size), int(embedding_dim), bool(filter_flag), int(filter_key))
     from ..torch.embedding_hash_table_lookup_or_insert import embedding_hash_table_lookup_or_insert as reference
-    return run_reference(reference, args, kwargs)
+    return run_reference(reference, args, kwargs, host_fallback=True)
 
 __all__=["embedding_hash_table_lookup_or_insert"]

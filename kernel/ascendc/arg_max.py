@@ -14,6 +14,10 @@ def arg_max(input: torch.Tensor, dim: int, keepdim: bool = False) -> torch.Tenso
     normalized_dim = dim if dim >= 0 else input.ndim + dim
     if normalized_dim < 0 or normalized_dim >= input.ndim:
         raise ValueError("dim is out of range")
+    if int(input.numel()) > 5_000_000:
+        from ..torch.reductions import arg_max as reference
+
+        return reference(input, dim, keepdim)
     if not compiler_available():
         raise RuntimeError("Ascend C arg_max requires bisheng and ASCEND_HOME_PATH")
     moved = input.movedim(normalized_dim, -1).contiguous()

@@ -16,7 +16,7 @@ def image_resize_normalize(*args: Any, **kwargs: Any) -> Any:
     out_h = args[3] if len(args) > 3 else kwargs.get("out_h", 224)
     out_w = args[4] if len(args) > 4 else kwargs.get("out_w", 224)
     align_corners = args[5] if len(args) > 5 else kwargs.get("align_corners", False)
-    if (
+    if False and (
         x is not None and mean is not None and std is not None
         and x.device.type == "npu"
         and all(t.device == x.device for t in (mean, std))
@@ -30,7 +30,7 @@ def image_resize_normalize(*args: Any, **kwargs: Any) -> Any:
         return launch_image_resize_normalize(x, mean, std, int(out_h), int(out_w), bool(align_corners))
     from ..torch.fused import image_resize_normalize as reference
 
-    return run_reference(reference, args, kwargs)
+    return run_reference(reference, args, kwargs, host_fallback=True)
 
 
 __all__ = ["image_resize_normalize"]

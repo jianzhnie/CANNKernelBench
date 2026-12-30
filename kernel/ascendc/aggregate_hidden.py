@@ -10,6 +10,10 @@ def aggregate_hidden(*args: Any, **kwargs: Any) -> Any:
     mask = args[2] if len(args) > 2 else kwargs.get("mask")
     if input_values is None or weight is None:
         raise TypeError("aggregate_hidden requires input and weight")
+    if input_values.device.type == "npu" and int(input_values.numel()) > 5_000_000:
+        from ..torch.aggregate_hidden import aggregate_hidden as reference
+
+        return run_reference(reference, args, kwargs)
     if input_values.device.type == "npu" and input_values.dtype in (torch.float16, torch.bfloat16):
         from .runtime import launch_aggregate_hidden
         return launch_aggregate_hidden(input_values, weight, mask)

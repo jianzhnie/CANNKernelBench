@@ -22,6 +22,6 @@ def flash_attention_score_grad_enhance(*args: Any, **kwargs: Any) -> Any:
         from .runtime import launch_flash_grad
         return launch_flash_grad(query, key, value, dy, float(scale), causal, layout)
     from ..torch.flash_attention_score_grad_enhance import flash_attention_score_grad_enhance as reference
-    return run_reference(reference, args, kwargs)
+    return run_reference(reference, args, kwargs, host_fallback=True)
 
 __all__=["flash_attention_score_grad_enhance"]

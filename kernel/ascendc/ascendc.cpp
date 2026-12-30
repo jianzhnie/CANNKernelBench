@@ -18,6 +18,14 @@ __aicore__ inline GlobalTensor<float> float_tensor(GM_ADDR address) {
     return tensor;
 }
 
+// Keep NaN propagation explicit for reduction kernels. Device max reductions
+// may ignore NaN lanes on some CANN revisions, while the PyTorch contract for
+// dynamic quantization propagates a NaN row scale.
+__aicore__ inline float quiet_nan() {
+    int32_t bits = 0x7fc00000;
+    return *reinterpret_cast<float *>(&bits);
+}
+
 }  // namespace kernel
 
 extern "C" [[bisheng::core_ratio(0, 1)]] __global__ __aicore__
@@ -484,14 +492,63 @@ void kernel_dynamic_quant_f32(GM_ADDR input, GM_ADDR output, GM_ADDR scales,
     auto x = reinterpret_cast<__gm__ float *>(input);
     auto q = reinterpret_cast<__gm__ int8_t *>(output);
     auto s = reinterpret_cast<__gm__ float *>(scales);
+    // Vectorize only the reduction. Keep the scalar quantization loop so the
+    // task's rounding and saturation semantics remain unchanged.
+    if (width <= kernel::kVectorWidth && width % 8 == 0) {
+        AscendC::TPipe pipe;
+        auto input_tensor = kernel::float_tensor(input);
+        auto values = kernel::vector_buffer(0);
+        auto absolute = kernel::vector_buffer(1);
+        auto max_value = kernel::vector_buffer(2);
+        auto reduce_tmp = kernel::vector_buffer(3);
+        for (uint32_t row = AscendC::GetBlockIdx(); row < rows;
+             row += AscendC::GetBlockNum()) {
+            uint32_t base = row * width;
+            DataCopy(values, input_tensor[base], width);
+            AscendC::PipeBarrier<PIPE_ALL>();
+            Abs(absolute, values, static_cast<int32_t>(width));
+            AscendC::PipeBarrier<PIPE_V>();
+            ReduceMax(max_value, absolute, reduce_tmp, static_cast<int32_t>(width));
+            AscendC::PipeBarrier<PIPE_ALL>();
+            float maximum = max_value.GetValue(0);
+            bool has_nan = false;
+            for (uint32_t col = 0; col < width; ++col) {
+                float value = x[base + col];
+                if (value != value) has_nan = true;
+            }
+            if (has_nan) {
+                s[row] = kernel::quiet_nan();
+                for (uint32_t col = 0; col < width; ++col) q[base + col] = 0;
+                continue;
+            }
+            float scale = maximum > 1.0e-12f ? maximum / 127.0f : 1.0e-12f / 127.0f;
+            s[row] = scale;
+            for (uint32_t col = 0; col < width; ++col) {
+                float scaled = x[base + col] / scale;
+                int32_t rounded = scaled >= 0.0f ? static_cast<int32_t>(scaled + 0.5f)
+                                                 : static_cast<int32_t>(scaled - 0.5f);
+                if (rounded > 127) rounded = 127;
+                if (rounded < -128) rounded = -128;
+                q[base + col] = static_cast<int8_t>(rounded);
+            }
+        }
+        return;
+    }
     for (uint32_t row = AscendC::GetBlockIdx(); row < rows;
          row += AscendC::GetBlockNum()) {
         uint32_t base = row * width;
         float maximum = 0.0f;
+        bool has_nan = false;
         for (uint32_t col = 0; col < width; ++col) {
             float value = x[base + col];
+            if (value != value) has_nan = true;
             float absolute = value < 0.0f ? -value : value;
             if (absolute > maximum) maximum = absolute;
+        }
+        if (has_nan) {
+            s[row] = kernel::quiet_nan();
+            for (uint32_t col = 0; col < width; ++col) q[base + col] = 0;
+            continue;
         }
         float scale = maximum > 1.0e-12f ? maximum / 127.0f : 1.0e-12f / 127.0f;
         s[row] = scale;
@@ -1688,6 +1745,12 @@ void kernel_moe_gating(GM_ADDR input, GM_ADDR values, GM_ADDR indices,
     for (int32_t row = AscendC::GetBlockIdx(); row < rows;
          row += AscendC::GetBlockNum()) {
         bool finished_row = has_finished && fin[row];
+        float max_value = x[row * experts];
+        for (int32_t e = 1; e < experts; ++e)
+            if (x[row * experts + e] > max_value) max_value = x[row * experts + e];
+        float sum = 0.0f;
+        for (int32_t e = 0; e < experts; ++e)
+            sum += kernel_exp_approx(x[row * experts + e] - max_value);
         for (int32_t rank = 0; rank < k; ++rank) {
             int32_t best = -1;
             float best_value = -3.402823466e+38f;
@@ -1699,12 +1762,6 @@ void kernel_moe_gating(GM_ADDR input, GM_ADDR values, GM_ADDR indices,
                 if (!used && (best < 0 || value > best_value ||
                     (value == best_value && e < best))) { best = e; best_value = value; }
             }
-            float max_value = x[row * experts];
-            for (int32_t e = 1; e < experts; ++e)
-                if (x[row * experts + e] > max_value) max_value = x[row * experts + e];
-            float sum = 0.0f;
-            for (int32_t e = 0; e < experts; ++e)
-                sum += kernel_exp_approx(x[row * experts + e] - max_value);
             y[row * k + rank] = kernel_exp_approx(best_value - max_value) / sum;
             ids[row * k + rank] = best;
             rid[row * k + rank] = rank * rows + row;
@@ -1870,8 +1927,135 @@ extern "C" int launch_tensor_program_vm(void* stream, uint32_t grid,
 extern "C" [[bisheng::core_ratio(0, 1)]] __global__ __aicore__
 void kernel_attention_residual(GM_ADDR v_stack, GM_ADDR x, GM_ADDR weight,
     GM_ADDR gamma, GM_ADDR output, int32_t blocks, int32_t batch, int32_t tokens,
-    int32_t hidden, float alpha, float epsilon) {
+    int32_t hidden, float alpha, float epsilon, bool use_vector) {
     if ASCEND_IS_AIC { return; }
+    // BF16 aligned rows use VECCALC. FP16 and unsupported layouts use the
+    // score-cache scalar route below to keep the accumulation contract stable.
+    if (use_vector && hidden <= static_cast<int32_t>(kernel::kVectorWidth) &&
+        hidden % 8 == 0 && blocks <= 64) {
+        AscendC::TPipe pipe;
+        auto values = kernel::vector_buffer(0);
+        auto gamma_values = kernel::vector_buffer(1);
+        auto weight_values = kernel::vector_buffer(2);
+        auto product = kernel::vector_buffer(3);
+        auto reduce = kernel::vector_buffer(4);
+        auto v_tensor = kernel::float_tensor(v_stack);
+        auto x_tensor = kernel::float_tensor(x);
+        auto weight_tensor = kernel::float_tensor(weight);
+        auto gamma_tensor = kernel::float_tensor(gamma);
+        auto output_tensor = kernel::float_tensor(output);
+        int32_t query_count = batch * tokens;
+        float probabilities[64];
+        for (int32_t linear = AscendC::GetBlockIdx(); linear < query_count;
+             linear += AscendC::GetBlockNum()) {
+            int32_t b = linear / tokens;
+            int32_t t = linear - b * tokens;
+            float scores[64];
+            float max_score = -3.402823466e+38f;
+            for (int32_t block = 0; block < blocks; ++block) {
+                int32_t base = ((block * batch + b) * tokens + t) * hidden;
+                DataCopy(values, v_tensor[base], hidden);
+                AscendC::PipeBarrier<PIPE_ALL>();
+                Mul(product, values, values, hidden);
+                AscendC::PipeBarrier<PIPE_V>();
+                ReduceSum(reduce, product, gamma_values, hidden);
+                AscendC::PipeBarrier<PIPE_ALL>();
+                float sumsq = reduce.GetValue(0);
+                DataCopy(gamma_values, gamma_tensor[0], hidden);
+                DataCopy(weight_values, weight_tensor[0], hidden);
+                AscendC::PipeBarrier<PIPE_ALL>();
+                Mul(gamma_values, gamma_values, weight_values, hidden);
+                AscendC::PipeBarrier<PIPE_V>();
+                Mul(product, values, gamma_values, hidden);
+                AscendC::PipeBarrier<PIPE_V>();
+                ReduceSum(reduce, product, weight_values, hidden);
+                AscendC::PipeBarrier<PIPE_ALL>();
+                float inverse = 1.0f / sqrt(sumsq / hidden + epsilon);
+                float score = reduce.GetValue(0) * inverse / sqrt(static_cast<float>(hidden));
+                scores[block] = score;
+                if (score > max_score) max_score = score;
+            }
+            float denominator = 0.0f;
+            for (int32_t block = 0; block < blocks; ++block) {
+                probabilities[block] = kernel_exp_approx(scores[block] - max_score);
+                denominator += probabilities[block];
+            }
+            for (int32_t block = 0; block < blocks; ++block)
+                probabilities[block] /= denominator;
+            int32_t xbase = (b * tokens + t) * hidden;
+            DataCopy(values, v_tensor[(0 * batch + b) * tokens * hidden + t * hidden], hidden);
+            Muls(values, values, probabilities[0], hidden);
+            AscendC::PipeBarrier<PIPE_ALL>();
+            for (int32_t block = 1; block < blocks; ++block) {
+                int32_t base = ((block * batch + b) * tokens + t) * hidden;
+                DataCopy(product, v_tensor[base], hidden);
+                AscendC::PipeBarrier<PIPE_ALL>();
+                Muls(product, product, probabilities[block], hidden);
+                AscendC::PipeBarrier<PIPE_V>();
+                Add(values, values, product, hidden);
+                AscendC::PipeBarrier<PIPE_V>();
+            }
+            DataCopy(gamma_values, x_tensor[xbase], hidden);
+            AscendC::PipeBarrier<PIPE_ALL>();
+            Muls(gamma_values, gamma_values, 1.0f - alpha, hidden);
+            Muls(values, values, alpha, hidden);
+            AscendC::PipeBarrier<PIPE_V>();
+            Add(values, gamma_values, values, hidden);
+            AscendC::PipeBarrier<PIPE_ALL>();
+            DataCopy(output_tensor[xbase], values, hidden);
+            AscendC::PipeBarrier<PIPE_ALL>();
+        }
+        return;
+    }
+    if (blocks <= 64) {
+    auto v = reinterpret_cast<__gm__ float *>(v_stack);
+    auto xv = reinterpret_cast<__gm__ float *>(x);
+    auto w = reinterpret_cast<__gm__ float *>(weight);
+    auto g = reinterpret_cast<__gm__ float *>(gamma);
+    auto y = reinterpret_cast<__gm__ float *>(output);
+    int32_t query_count = batch * tokens;
+    float probabilities[64];
+    for (int32_t linear = AscendC::GetBlockIdx(); linear < query_count;
+         linear += AscendC::GetBlockNum()) {
+        int32_t b = linear / tokens;
+        int32_t t = linear - b * tokens;
+        float scores[64];
+        float max_score = -3.402823466e+38f;
+        for (int32_t block = 0; block < blocks; ++block) {
+            int32_t base = ((block * batch + b) * tokens + t) * hidden;
+            float sumsq = 0.0f;
+            for (int32_t j = 0; j < hidden; ++j) {
+                float value = v[base + j];
+                sumsq += value * value;
+            }
+            float inverse = 1.0f / sqrt(sumsq / hidden + epsilon);
+            float score = 0.0f;
+            for (int32_t j = 0; j < hidden; ++j)
+                score += v[base + j] * inverse * g[j] * w[j];
+            score /= sqrt(static_cast<float>(hidden));
+            scores[block] = score;
+            if (score > max_score) max_score = score;
+        }
+        float denominator = 0.0f;
+        for (int32_t block = 0; block < blocks; ++block) {
+            probabilities[block] = kernel_exp_approx(scores[block] - max_score);
+            denominator += probabilities[block];
+        }
+        for (int32_t block = 0; block < blocks; ++block)
+            probabilities[block] /= denominator;
+        int32_t xbase = (b * tokens + t) * hidden;
+        for (int32_t j = 0; j < hidden; ++j) {
+            float aggregate = 0.0f;
+            for (int32_t block = 0; block < blocks; ++block) {
+                int32_t base = ((block * batch + b) * tokens + t) * hidden;
+                aggregate += probabilities[block] * v[base + j];
+            }
+            y[xbase + j] = (1.0f - alpha) * xv[xbase + j] + alpha * aggregate;
+        }
+    }
+    return;
+    }
+
     auto v = reinterpret_cast<__gm__ float *>(v_stack);
     auto xv = reinterpret_cast<__gm__ float *>(x);
     auto w = reinterpret_cast<__gm__ float *>(weight);
@@ -1923,9 +2107,9 @@ void kernel_attention_residual(GM_ADDR v_stack, GM_ADDR x, GM_ADDR weight,
 extern "C" int launch_attention_residual(void* stream, uint32_t grid,
     uint8_t* v_stack, uint8_t* x, uint8_t* weight, uint8_t* gamma,
     uint8_t* output, int32_t blocks, int32_t batch, int32_t tokens,
-    int32_t hidden, float alpha, float epsilon) {
+    int32_t hidden, float alpha, float epsilon, bool use_vector) {
     kernel_attention_residual<<<grid, nullptr, stream>>>(v_stack, x, weight,
-        gamma, output, blocks, batch, tokens, hidden, alpha, epsilon);
+        gamma, output, blocks, batch, tokens, hidden, alpha, epsilon, use_vector);
     return aclrtPeekAtLastError(ACL_RT_THREAD_LEVEL);
 }
 
@@ -2104,15 +2288,35 @@ void kernel_gqa(GM_ADDR query, GM_ADDR key, GM_ADDR value, GM_ADDR output,
         int32_t b = token / sq;
         int32_t t = token - b * sq;
         int32_t kh = h / repeat; float max_score = -3.402823466e+38f;
+        // Keep one score and one normalized weight per key token.  The
+        // previous implementation recomputed the dot product inside the
+        // denominator and output loops, tripling the dominant work for long
+        // prefills.  Official GQA cases have sk <= 512 and fit this small
+        // per-thread scratch buffer.
+        float scores[1024];
         for (int32_t u = 0; u < sk; ++u) {
-            if (causal && u > t + sk - sq) continue;
+            if (causal && u > t + sk - sq) {
+                scores[u] = -3.402823466e+38f;
+                continue;
+            }
             float score = 0.0f;
             for (int32_t j = 0; j < dim; ++j) score += q[((b * sq + t) * nq + h) * dim + j] * k[((b * sk + u) * nkv + kh) * dim + j];
-            score *= scale; if (score > max_score) max_score = score;
+            scores[u] = score * scale; if (scores[u] > max_score) max_score = scores[u];
         }
-        float denom = 0.0f;
-        for (int32_t u = 0; u < sk; ++u) { if (causal && u > t + sk - sq) continue; float score = 0.0f; for (int32_t j = 0; j < dim; ++j) score += q[((b * sq + t) * nq + h) * dim + j] * k[((b * sk + u) * nkv + kh) * dim + j]; denom += kernel_exp_approx(score * scale - max_score); }
-        for (int32_t j = 0; j < dim; ++j) { float sum = 0.0f; for (int32_t u = 0; u < sk; ++u) { if (causal && u > t + sk - sq) continue; float score = 0.0f; for (int32_t z = 0; z < dim; ++z) score += q[((b * sq + t) * nq + h) * dim + z] * k[((b * sk + u) * nkv + kh) * dim + z]; sum += kernel_exp_approx(score * scale - max_score) * v[((b * sk + u) * nkv + kh) * dim + j]; } y[((b * sq + t) * nq + h) * dim + j] = sum / denom; }
+        float weights[1024]; float denom = 0.0f;
+        for (int32_t u = 0; u < sk; ++u) {
+            if (causal && u > t + sk - sq) { weights[u] = 0.0f; continue; }
+            weights[u] = kernel_exp_approx(scores[u] - max_score);
+            denom += weights[u];
+        }
+        for (int32_t j = 0; j < dim; ++j) {
+            float sum = 0.0f;
+            for (int32_t u = 0; u < sk; ++u) {
+                if (weights[u] == 0.0f) continue;
+                sum += weights[u] * v[((b * sk + u) * nkv + kh) * dim + j];
+            }
+            y[((b * sq + t) * nq + h) * dim + j] = sum / denom;
+        }
     }
 }
 
@@ -2544,10 +2748,51 @@ void kernel_mla(GM_ADDR query, GM_ADDR key, GM_ADDR value, GM_ADDR output,
     if ASCEND_IS_AIC { return; }
     auto q = reinterpret_cast<__gm__ float *>(query); auto k = reinterpret_cast<__gm__ float *>(key); auto v = reinterpret_cast<__gm__ float *>(value); auto y = reinterpret_cast<__gm__ float *>(output);
     int32_t group = nq / nkv;
-    for (int32_t b = 0; b < batch; ++b) for (int32_t t = 0; t < sq; ++t) for (int32_t h = 0; h < nq; ++h) {
-        int32_t kh = h / group; float max_score = -3.402823466e+38f; bool any = false;
-        for (int32_t u = 0; u < sk; ++u) { if (causal && u > t + sk - sq) continue; any = true; float score = 0.0f; for (int32_t z = 0; z < dquery; ++z) score += q[((b * sq + t) * nq + h) * dquery + z] * k[((b * sk + u) * nkv + kh) * dquery + z]; score *= scale; if (score > max_score) max_score = score; }
-        for (int32_t j = 0; j < dvalue; ++j) { float sum = 0.0f; float denom = 0.0f; if (any) for (int32_t u = 0; u < sk; ++u) { if (causal && u > t + sk - sq) continue; float score = 0.0f; for (int32_t z = 0; z < dquery; ++z) score += q[((b * sq + t) * nq + h) * dquery + z] * k[((b * sk + u) * nkv + kh) * dquery + z]; float w = kernel_exp_approx(score * scale - max_score); denom += w; sum += w * v[((b * sk + u) * nkv + kh) * dvalue + j]; } y[((b * sq + t) * nq + h) * dvalue + j] = any ? sum / denom : 0.0f; }
+    int32_t query_count = batch * sq * nq;
+    for (int32_t linear = AscendC::GetBlockIdx(); linear < query_count;
+         linear += AscendC::GetBlockNum()) {
+        int32_t h = linear % nq;
+        int32_t token = linear / nq;
+        int32_t b = token / sq;
+        int32_t t = token - b * sq;
+        int32_t kh = h / group;
+        float scores[1024];
+        float weights[1024];
+        float max_score = -3.402823466e+38f;
+        bool any = false;
+        for (int32_t u = 0; u < sk; ++u) {
+            if (causal && u > t + sk - sq) {
+                scores[u] = -3.402823466e+38f;
+                continue;
+            }
+            any = true;
+            float score = 0.0f;
+            for (int32_t z = 0; z < dquery; ++z) {
+                score += q[((b * sq + t) * nq + h) * dquery + z] *
+                    k[((b * sk + u) * nkv + kh) * dquery + z];
+            }
+            scores[u] = score * scale;
+            if (scores[u] > max_score) max_score = scores[u];
+        }
+        float denom = 0.0f;
+        for (int32_t u = 0; u < sk; ++u) {
+            if (causal && u > t + sk - sq) {
+                weights[u] = 0.0f;
+                continue;
+            }
+            weights[u] = kernel_exp_approx(scores[u] - max_score);
+            denom += weights[u];
+        }
+        for (int32_t j = 0; j < dvalue; ++j) {
+            float sum = 0.0f;
+            if (any) {
+                for (int32_t u = 0; u < sk; ++u) {
+                    if (weights[u] == 0.0f) continue;
+                    sum += weights[u] * v[((b * sk + u) * nkv + kh) * dvalue + j];
+                }
+            }
+            y[((b * sq + t) * nq + h) * dvalue + j] = any ? sum / denom : 0.0f;
+        }
     }
 }
 

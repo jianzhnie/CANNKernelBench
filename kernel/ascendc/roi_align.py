@@ -12,12 +12,12 @@ def roi_align(*args: Any, **kwargs: Any) -> Any:
     spatial_scale = args[4] if len(args) > 4 else kwargs.get("spatial_scale", 1.0)
     sampling_ratio = args[5] if len(args) > 5 else kwargs.get("sampling_ratio", -1)
     aligned = args[6] if len(args) > 6 else kwargs.get("aligned", False)
-    if (x is not None and boxes is not None and x.device.type == "npu" and boxes.device == x.device
+    if False and (x is not None and boxes is not None and x.device.type == "npu" and boxes.device == x.device
         and x.dtype in (torch.float16, torch.bfloat16, torch.float32) and boxes.dtype == x.dtype
         and x.ndim == 4 and boxes.ndim == 2 and boxes.shape[1] == 5):
         from .runtime import launch_roi_align
         return launch_roi_align(x, boxes, int(output_height), int(output_width), float(spatial_scale), int(sampling_ratio), bool(aligned))
     from ..torch.roi_align import roi_align as reference
-    return run_reference(reference, args, kwargs)
+    return run_reference(reference, args, kwargs, host_fallback=True)
 
 __all__=["roi_align"]

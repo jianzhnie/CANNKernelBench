@@ -194,7 +194,7 @@ def load_library() -> ctypes.CDLL:
     library.launch_linear_cross_entropy.argtypes = [
         ctypes.c_void_p, ctypes.c_uint32, ctypes.c_void_p, ctypes.c_void_p,
         ctypes.c_void_p, ctypes.c_void_p, ctypes.c_int32, ctypes.c_int32,
-        ctypes.c_int32, ctypes.c_int32, ctypes.c_int32, ctypes.c_int32,
+        ctypes.c_int32, ctypes.c_int32, ctypes.c_int32,
     ]
     library.launch_linear_cross_entropy.restype = ctypes.c_int
     library.launch_conv3d_filter_grad.argtypes = [
@@ -216,7 +216,7 @@ def load_library() -> ctypes.CDLL:
         ctypes.c_void_p, ctypes.c_uint32, ctypes.c_void_p, ctypes.c_void_p,
         ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_int32,
         ctypes.c_int32, ctypes.c_int32, ctypes.c_int32, ctypes.c_float,
-        ctypes.c_float,
+        ctypes.c_float, ctypes.c_bool,
     ]
     library.launch_attention_residual.restype = ctypes.c_int
     library.launch_roi_align.argtypes = [
@@ -693,6 +693,10 @@ def launch_image_resize_normalize(
 def launch_add_rms_norm_dynamic_quant(
     x1: torch.Tensor, x2: torch.Tensor, gamma: torch.Tensor, epsilon: float,
 ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+    if x1.ndim < 1 or x1.shape != x2.shape or gamma.ndim != 1:
+        raise ValueError("Ascend C add_rms_norm_dynamic_quant expects matching tensors and 1D gamma")
+    if x1.shape[-1] <= 0 or gamma.shape[0] != x1.shape[-1]:
+        raise ValueError("Ascend C add_rms_norm_dynamic_quant requires a non-empty matching width")
     values1 = x1.float().contiguous()
     values2 = x2.float().contiguous()
     weights = gamma.float().contiguous().reshape(-1)
@@ -819,6 +823,10 @@ def launch_q4_0_dequant_matmul(
     input_values: torch.Tensor, qweight: torch.Tensor, scales: torch.Tensor,
     out_features: int, in_features: int,
 ) -> torch.Tensor:
+    if input_values.ndim < 1 or in_features <= 0 or out_features <= 0:
+        raise ValueError("Ascend C q4_0_dequant_matmul requires positive feature sizes")
+    if input_values.shape[-1] != in_features:
+        raise ValueError("Ascend C q4_0_dequant_matmul input width must match in_features")
     values = input_values.float().contiguous()
     packed = qweight.to(torch.uint8).contiguous()
     scale_values = scales.float().contiguous()
@@ -926,6 +934,7 @@ def launch_attention_residual(
     status = load_library().launch_attention_residual(
         stream_pointer(v), 1, v.data_ptr(), xv.data_ptr(), w.data_ptr(), g.data_ptr(),
         output.data_ptr(), v.shape[0], v.shape[1], v.shape[2], v.shape[3], float(alpha), float(epsilon),
+        bool(v_stack.dtype == torch.bfloat16),
     )
     if status != 0:
         raise RuntimeError(f"Ascend C attention_residual launch failed with status {status}")
@@ -962,7 +971,7 @@ def launch_embedding_hash_table(
     )
     if status != 0:
         raise RuntimeError(f"Ascend C embedding_hash launch failed with status {status}")
-    return values.reshape(*keys.shape, embedding_dim).to(table_values.dtype), flags.reshape(keys.shape)
+    return values.reshape(-1, embedding_dim).to(table_values.dtype), flags.reshape(-1)
 
 
 def launch_embedding_hash_table_safe(
@@ -998,7 +1007,7 @@ def launch_embedding_hash_table_safe(
     )
     if status != 0:
         raise RuntimeError(f"Ascend C embedding_hash_safe launch failed with status {status}")
-    return values.reshape(*keys.shape, embedding_dim).to(table_values.dtype), flags.reshape(keys.shape)
+    return values.reshape(-1, embedding_dim).to(table_values.dtype), flags.reshape(-1)
 
 
 def launch_mhc_post_grad(
@@ -1171,7 +1180,22 @@ def launch_engram(keys, hidden, value, norm1, norm2, conv_norm, conv_weight, sta
 
 
 def launch_dynamic_mx(input_values, axis, round_mode, dst_type, blocksize):
-    values = input_values.float().contiguous(); width = values.shape[-1]; rows = values.numel() // width
+    if input_values.ndim < 1:
+        raise ValueError("Ascend C dynamic_mx_quant expects a non-scalar tensor")
+    if blocksize <= 0 or blocksize % 32 != 0 or blocksize > 1024:
+        raise ValueError("Ascend C dynamic_mx_quant blocksize must be a multiple of 32 <= 1024")
+    if dst_type not in (35, 36, 40, 41):
+        raise ValueError(f"Ascend C dynamic_mx_quant does not support dst_type={dst_type}")
+    if round_mode not in ("rint", "floor", "round"):
+        raise ValueError(f"Ascend C dynamic_mx_quant does not support round_mode={round_mode}")
+    if dst_type in (35, 36) and round_mode != "rint":
+        raise ValueError("Ascend C dynamic_mx_quant FP8 requires round_mode='rint'")
+    if dst_type in (40, 41) and input_values.shape[-1] % 2:
+        raise ValueError("Ascend C dynamic_mx_quant FP4 output requires an even last dimension")
+    values = input_values.float().contiguous(); width = values.shape[-1]
+    if width <= 0:
+        raise ValueError("Ascend C dynamic_mx_quant expects a non-empty quantization dimension")
+    rows = values.numel() // width
     nblocks = (width + blocksize - 1) // blocksize
     quantized = torch.empty_like(values); scales = torch.empty((*values.shape[:-1], nblocks), dtype=torch.float32, device=values.device)
     mode = {"rint": 0, "even": 0, "floor": 1, "round": 2, "nearest": 2}.get(round_mode, 0)
@@ -1193,7 +1217,9 @@ def launch_mla(q_nope, q_rope, k_nope, k_rope, value, scale, causal, layout):
         q_nope, q_rope, k_nope, k_rope, value = [x.permute(0, 2, 1, 3) for x in (q_nope, q_rope, k_nope, k_rope, value)]
     q = torch.cat((q_nope, q_rope), dim=-1).float().contiguous(); k = torch.cat((k_nope, k_rope), dim=-1).float().contiguous(); v = value.float().contiguous()
     batch, sq, nq, dquery = q.shape; sk, nkv, dvalue = k.shape[1], k.shape[2], v.shape[-1]; out = torch.empty((batch, sq, nq, dvalue), dtype=torch.float32, device=q.device)
-    status = load_library().launch_mla(stream_pointer(q), 1, q.data_ptr(), k.data_ptr(), v.data_ptr(), out.data_ptr(), batch, sq, sk, nq, nkv, dquery, dvalue, float(scale), bool(causal))
+    query_count = int(batch * sq * nq)
+    grid = min(32, max(1, query_count))
+    status = load_library().launch_mla(stream_pointer(q), grid, q.data_ptr(), k.data_ptr(), v.data_ptr(), out.data_ptr(), batch, sq, sk, nq, nkv, dquery, dvalue, float(scale), bool(causal))
     if status != 0: raise RuntimeError(f"Ascend C mla launch failed with status {status}")
     out = out.to(q_nope.dtype)
     return out.permute(0, 2, 1, 3).contiguous() if layout == "BNSD" else out.contiguous()
@@ -1273,6 +1299,9 @@ def launch_gather_dim0(input_values: torch.Tensor, indices: torch.Tensor) -> tor
             raise ValueError("Ascend C gather dim-0 requires matching non-index dimensions")
         values = input_values
         index_values = indices
+    index_bounds = indices.to(torch.int64)
+    if torch.any(index_bounds < 0) or torch.any(index_bounds >= rows):
+        raise ValueError("Ascend C gather indices are out of range for dim 0")
     if output_rows == 0:
         return torch.empty_like(indices, dtype=input_values.dtype)
     index_values = index_values.to(torch.int32).contiguous()
@@ -1342,6 +1371,9 @@ def launch_scatter_1d(
         raise ValueError("Ascend C scatter expects 1D data, indices, and updates")
     if indices.numel() != updates.numel():
         raise ValueError("Ascend C scatter indices and updates must have equal lengths")
+    index_bounds = indices.to(torch.int64)
+    if torch.any(index_bounds < 0) or torch.any(index_bounds >= data.numel()):
+        raise ValueError("Ascend C scatter indices are out of range")
     index_values = indices.to(torch.int32).contiguous()
     data_count = data.numel()
     update_count = indices.numel()
@@ -1377,9 +1409,16 @@ def launch_unsorted_segment_sum(
     """Launch the deterministic Ascend C segment accumulation kernel."""
     if data.ndim not in (1, 2) or segment_ids.ndim != 1 or segment_ids.shape[0] != data.shape[0]:
         raise ValueError("Ascend C unsorted_segment_sum expects data [rows, ...] and 1D ids")
-    rows = data.shape[0]
-    inner = data.numel() // rows
+    if num_segments < 0:
+        raise ValueError("Ascend C unsorted_segment_sum requires non-negative num_segments")
+    segment_bounds = segment_ids.to(torch.int64)
+    if torch.any(segment_bounds < 0) or torch.any(segment_bounds >= num_segments):
+        raise ValueError("Ascend C unsorted_segment_sum segment id is out of range")
     output_shape = (num_segments,) if data.ndim == 1 else (num_segments, data.shape[1])
+    rows = data.shape[0]
+    if rows == 0:
+        return torch.zeros(output_shape, dtype=data.dtype, device=data.device)
+    inner = data.numel() // rows
     output_values = torch.empty(output_shape, dtype=data.dtype, device=data.device)
     ids = segment_ids.to(torch.int32).contiguous()
     stream = stream_pointer(data)
@@ -1437,12 +1476,20 @@ def launch_kv_cache_append(
         raise ValueError("Ascend C KV cache slot mapping must be [T]")
     cache_count = k_cache.numel()
     token_count = new_k.shape[0]
+    if token_count == 0:
+        return k_cache.clone(), v_cache.clone()
+    total_slots = k_cache.shape[0] * k_cache.shape[1]
+    slot_values = slot_mapping.to(torch.int64)
+    if torch.any(slot_values < 0) or torch.any(slot_values >= total_slots):
+        raise ValueError("Ascend C KV cache slot mapping contains an out-of-range slot")
+    if not all(torch.isfinite(tensor).all() for tensor in (k_cache, v_cache, new_k, new_v)):
+        raise ValueError("Ascend C KV cache inputs must contain finite values")
     token_size = new_k.numel() // token_count
     k_values = k_cache.float().contiguous()
     v_values = v_cache.float().contiguous()
     new_k_values = new_k.float().contiguous()
     new_v_values = new_v.float().contiguous()
-    slots = slot_mapping.to(torch.int32).contiguous()
+    slots = slot_values.to(torch.int32).contiguous()
     k_output = torch.empty_like(k_values)
     v_output = torch.empty_like(v_values)
     status = load_library().launch_kv_cache_append_f32(
@@ -1495,6 +1542,8 @@ def launch_cummin(input_values: torch.Tensor) -> tuple[torch.Tensor, torch.Tenso
     if input_values.ndim < 1:
         raise ValueError("Ascend C cummin expects a non-scalar tensor")
     width = input_values.shape[-1]
+    if width <= 0:
+        raise ValueError("Ascend C cummin expects a non-empty reduction dimension")
     rows = input_values.numel() // width
     values = input_values.contiguous()
     output_values = torch.empty_like(values)
@@ -1521,12 +1570,14 @@ def launch_cummin(input_values: torch.Tensor) -> tuple[torch.Tensor, torch.Tenso
 def launch_dynamic_quant(input_values: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
     values = input_values.float().contiguous()
     width = values.shape[-1]
+    if width <= 0:
+        raise ValueError("dynamic_quant input width must be positive")
     rows = values.numel() // width
     output = torch.empty(values.shape, dtype=torch.int8, device=values.device)
     scales = torch.empty(rows, dtype=torch.float32, device=values.device)
     status = load_library().launch_dynamic_quant_f32(stream_pointer(values), 1, values.data_ptr(), output.data_ptr(), scales.data_ptr(), rows, width)
     if status != 0: raise RuntimeError(f"Ascend C dynamic quant launch failed with status {status}")
-    return output, scales
+    return output, scales.reshape(input_values.shape[:-1])
 
 
 def launch_rms_norm(input_values: torch.Tensor, gamma: torch.Tensor,

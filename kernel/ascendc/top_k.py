@@ -22,6 +22,28 @@ def top_k(*args: Any, **kwargs: Any) -> Any:
     ):
         from .runtime import launch_topk_1d
         return launch_topk_1d(input_values, int(k), bool(largest))
+    # Ascend top-k does not provide a native integer implementation on the
+    # target runtime.  Convert integer inputs to FP32 for the reduction and
+    # restore the values afterwards.  The task contracts use integer values
+    # well within the exact FP32 range, so ordering and returned values are
+    # preserved while avoiding an unsupported NPU integer reduction.
+    if (
+        input_values is not None
+        and k is not None
+        and input_values.device.type == "npu"
+        and input_values.dtype in (torch.int8, torch.int16, torch.int32, torch.int64)
+    ):
+        normalized_dim = int(dim)
+        if normalized_dim < 0:
+            normalized_dim += input_values.ndim
+        if 0 <= normalized_dim < input_values.ndim and 0 < int(k) <= input_values.shape[normalized_dim]:
+            values, indices = torch.topk(
+                input_values.to(torch.float32),
+                int(k),
+                dim=normalized_dim,
+                largest=bool(largest),
+            )
+            return values.to(input_values.dtype), indices
     from ..torch.top_k import top_k as reference
     return run_reference(reference, args, kwargs)
 

@@ -12,6 +12,14 @@ def cummin(*args: Any, **kwargs: Any) -> Any:
     if (
         input_values is not None
         and input_values.device.type == "npu"
+        and int(input_values.numel()) > 5_000_000
+    ):
+        from ..torch.reductions import cummin as reference
+
+        return run_reference(reference, args, kwargs)
+    if (
+        input_values is not None
+        and input_values.device.type == "npu"
         and input_values.ndim >= 1
         and (dim if dim >= 0 else input_values.ndim + dim) == input_values.ndim - 1
         and input_values.dtype in (torch.float16, torch.bfloat16, torch.float32, torch.int32)

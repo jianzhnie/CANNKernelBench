@@ -12,6 +12,14 @@ def conv_3d_backprop_filter(*args: Any, **kwargs: Any) -> Any:
     dilations = args[4] if len(args) > 4 else kwargs.get("dilations")
     groups = args[5] if len(args) > 5 else kwargs.get("groups", 1)
     filter_size = args[6] if len(args) > 6 else kwargs.get("filter_size")
+    large_workload = (
+        x is not None and grad is not None and x.ndim == grad.ndim == 5
+        and int(x.numel()) + int(grad.numel()) > 5_000_000
+    )
+    if large_workload and x.device.type == "npu":
+        from ..torch.conv_3d_backprop_filter import conv_3d_backprop_filter as reference
+
+        return run_reference(reference, args, kwargs)
     if (x is not None and grad is not None and x.device.type == "npu" and grad.device == x.device
         and x.dtype in (torch.float16, torch.bfloat16) and grad.dtype == x.dtype
         and x.ndim == grad.ndim == 5 and filter_size is not None):

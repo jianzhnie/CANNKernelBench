@@ -21,11 +21,15 @@ def cross_entropy_loss(*args: Any, **kwargs: Any) -> Any:
         and input_values.dtype in (torch.float16, torch.bfloat16, torch.float32)
         and target.dtype in (torch.int32, torch.int64)
         and input_values.ndim == 2 and target.ndim == 1
+        and input_values.numel() < 1_000_000
     ):
         from .runtime import launch_cross_entropy
         return launch_cross_entropy(input_values, target, reduction, int(ignore_index))
     from ..torch.losses import cross_entropy_loss as reference
 
+    # Keep the fallback on the input NPU.  The platform rejects adapters that
+    # move NPU tensors to CPU, and the reference implementation already has an
+    # NPU algebra/native route for unsupported fused-kernel cases.
     return run_reference(reference, args, kwargs)
 
 

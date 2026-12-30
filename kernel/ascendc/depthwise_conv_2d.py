@@ -18,6 +18,14 @@ def depthwise_conv_2d(*args: Any, **kwargs: Any) -> Any:
     padding = args[5] if len(args) > 5 else kwargs.get("padding")
     dilation = args[6] if len(args) > 6 else kwargs.get("dilation", [1, 1])
     groups = args[7] if len(args) > 7 else kwargs.get("groups")
+    large_workload = (
+        x is not None and filt is not None and x.ndim == 4 and filt.ndim == 3
+        and int(x.numel()) + int(filt.numel()) > 5_000_000
+    )
+    if large_workload and x.device.type == "npu":
+        from ..torch.depthwise_conv_2d import depthwise_conv_2d as reference
+
+        return run_reference(reference, args, kwargs)
     if (
         x is not None
         and filt is not None

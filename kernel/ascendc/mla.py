@@ -15,7 +15,7 @@ def mla(*args: Any, **kwargs: Any) -> Any:
     layout = args[7] if len(args) > 7 else kwargs.get("inputLayout", "BSND")
     causal = args[8] if len(args) > 8 else kwargs.get("is_causal", False)
     if (q_nope is not None and q_nope.device.type == "npu" and q_nope.dtype in (torch.float16, torch.bfloat16, torch.float32)
-        and q_nope.numel() <= 1_000_000):
+        and q_nope.numel() <= 1_000_000 and k_nope is not None and k_nope.shape[1] <= 1024):
         from .runtime import launch_mla
         dquery = q_nope.shape[-1] + q_rope.shape[-1]
         actual_scale = float(scale) if float(scale) > 0 else dquery ** -0.5
