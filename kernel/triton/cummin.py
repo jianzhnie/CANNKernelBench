@@ -20,17 +20,15 @@ def cummin(input: torch.Tensor, dim: int) -> tuple[torch.Tensor, torch.Tensor]:
     width = canonical.shape[-1]
     if width <= 0:
         raise ValueError("cummin reduction dimension must be non-empty")
-    # The sequential scan is intentionally kept in one Triton program.  The
-    # Ascend compiler can exceed its instruction budget even for medium rows,
-    # so evaluate this dependency-heavy contract on the host and restore the
-    # caller's NPU device instead of emitting an unreliable scan kernel.
+    # The sequential scan is intentionally delegated to the NPU reference
+    # primitive because a single Triton program exceeds the instruction budget.
     from ..torch.reductions import cummin as reference
 
     values, indices = run_reference(
         reference,
         (canonical, -1),
         {},
-        host_fallback=True,
+        host_fallback=False,
     )
     return values.movedim(-1, normalized_dim), indices.movedim(-1, normalized_dim)
 

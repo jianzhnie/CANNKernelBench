@@ -31,7 +31,6 @@ def conv_2d(*args: Any, **kwargs: Any) -> Any:
         )
     if large_workload and x.device.type == "npu":
         from ..torch.conv_2d import conv_2d as reference
-
         return run_reference(reference, args, kwargs)
 
     # The scalar baseline kernel accumulates in source order. For the
@@ -67,7 +66,7 @@ def conv_2d(*args: Any, **kwargs: Any) -> Any:
 
     from ..torch.conv_2d import conv_2d as reference
 
-    return run_reference(reference, args, kwargs, host_fallback=True)
+    return run_reference(reference, args, kwargs)
 
 
 __all__ = ["conv_2d"]

@@ -26,7 +26,7 @@ def roi_align(
         _reference,
         (x, boxes, outputHeight, outputWidth, spatial_scale, sampling_ratio, aligned),
         {},
-        host_fallback=True,
+        host_fallback=False,
     )
     if triton is None:
         raise RuntimeError("Triton-Ascend requires triton and triton.language")

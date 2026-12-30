@@ -564,9 +564,8 @@ def launch_gcd(first: torch.Tensor, second: torch.Tensor) -> torch.Tensor:
     first_values = first.contiguous().reshape(-1)
     second_values = second.contiguous().reshape(-1)
     output_values = torch.empty_like(first_values)
-    # The scalar GM implementation deliberately uses one block.  This avoids
-    # relying on block-local scalar pointer semantics while establishing the
-    # correctness reference for the native kernel.
+    # Keep the scalar GM implementation on one block. The launch is reserved
+    # for bounded inputs because large integer scans exceed the device budget.
     grid = 1
     status = load_library().launch_gcd(
         stream_pointer(first),

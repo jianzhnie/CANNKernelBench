@@ -29,7 +29,7 @@ def moe_re_routing(
             idx_type,
         ),
         {},
-        host_fallback=True,
+        host_fallback=False,
     )
 
 

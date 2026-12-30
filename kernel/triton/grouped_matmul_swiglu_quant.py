@@ -2,10 +2,6 @@
 
 import torch
 
-from ..torch.grouped_matmul_swiglu_quant import (
-    grouped_matmul_swiglu_quant as _reference,
-)
-from ._composite import run_reference
 from ._matmul import grouped_matmul_swiglu_quant_kernel, triton
 
 
@@ -61,12 +57,6 @@ def grouped_matmul_swiglu_quant(
 
     if x.device.type != "npu":
         raise RuntimeError("Triton-Ascend grouped_matmul_swiglu_quant require an Ascend NPU")
-    return run_reference(
-        _reference,
-        (x, weight, weight_scale, x_scale, group_list),
-        {},
-        host_fallback=True,
-    )
     if triton is None:
         raise RuntimeError("Triton-Ascend requires triton and triton.language")
     if x.ndim != 2 or weight.ndim != 3 or x.dtype != torch.int8 or weight.dtype != torch.int8:

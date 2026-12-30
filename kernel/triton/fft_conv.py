@@ -28,7 +28,7 @@ def fft_conv(u: torch.Tensor, k_filter: torch.Tensor, bias: torch.Tensor) -> tor
     if u.numel() > 1_000_000:
         from ..torch.fft_conv import fft_conv as reference
 
-        return run_reference(reference, (u, k_filter, bias), {}, host_fallback=True)
+        return run_reference(reference, (u, k_filter, bias), {}, host_fallback=False)
     padded_length = 2 * length
     u_freq = torch.fft.rfft(u.contiguous(), n=padded_length)
     k_freq = torch.fft.rfft(k_filter.contiguous(), n=padded_length)

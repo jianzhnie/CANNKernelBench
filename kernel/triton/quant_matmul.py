@@ -2,9 +2,52 @@
 
 import torch
 
-from ..torch.quant_matmul import quant_matmul as _reference
-from ._composite import run_reference
 from ._matmul import quant_matmul_kernel, triton
+
+
+def _npu_quant_matmul_large(
+    x1: torch.Tensor,
+    x2: torch.Tensor,
+    scale: torch.Tensor,
+    offset: torch.Tensor | None,
+    pertoken_scale: torch.Tensor | None,
+    bias: torch.Tensor | None,
+    output_dtype: str | None,
+) -> torch.Tensor:
+    """Evaluate large quantized products in bounded FP32 NPU chunks."""
+    rows, inner = x1.shape[-2:]
+    columns = x2.shape[-1]
+    batch_size = x1.numel() // (rows * inner)
+    left = x1.reshape(batch_size, rows, inner).to(torch.float32)
+    right = x2.reshape(batch_size, inner, columns).to(torch.float32)
+    output = torch.empty((batch_size, rows, columns), dtype=torch.float32, device=x1.device)
+    scale_f = scale.reshape(-1).to(torch.float32)
+    offset_f = offset.reshape(-1).to(torch.float32) if offset is not None else None
+    token_f = pertoken_scale.reshape(-1).to(torch.float32) if pertoken_scale is not None else None
+    if bias is not None:
+        bias_f = bias.to(torch.float32)
+        shared_bias = bias_f.numel() == columns
+        bias_f = bias_f.reshape(1, columns) if shared_bias else bias_f.reshape(batch_size, columns)
+    else:
+        shared_bias = False
+        bias_f = None
+    row_chunk = max(1, min(rows, 1_000_000 // max(columns, 1)))
+    for batch in range(batch_size):
+        for start in range(0, rows, row_chunk):
+            stop = min(rows, start + row_chunk)
+            values = torch.matmul(left[batch, start:stop], right[batch])
+            if bias is not None and bias.dtype == torch.int32:
+                values = values + (bias_f if shared_bias else bias_f[batch])
+            values = values * scale_f
+            if offset_f is not None:
+                values = values + offset_f
+            if token_f is not None:
+                values = values * token_f[start:stop].unsqueeze(-1)
+            if bias is not None and bias.dtype != torch.int32:
+                values = values + (bias_f if shared_bias else bias_f[batch])
+            output[batch, start:stop] = values
+    dtype = torch.bfloat16 if output_dtype == "bfloat16" else torch.float16
+    return output.reshape(*x1.shape[:-2], rows, columns).to(dtype)
 
 
 def quant_matmul(
@@ -42,16 +85,8 @@ def quant_matmul(
     dtype = torch.bfloat16 if output_dtype == "bfloat16" else torch.float16
     output = torch.empty((*x1.shape[:-2], rows, columns), dtype=dtype, device=x1.device)
     if output.numel() > 1_000_000:
-        return run_reference(
-            _reference,
-            (x1, x2, scale),
-            {
-                "offset": offset,
-                "pertoken_scale": pertoken_scale,
-                "bias": bias,
-                "output_dtype": output_dtype,
-            },
-            host_fallback=True,
+        return _npu_quant_matmul_large(
+            x1, x2, scale, offset, pertoken_scale, bias, output_dtype
         )
     dummy_scale = torch.ones(1, dtype=torch.float32, device=x1.device)
     dummy_offset = torch.zeros(1, dtype=torch.float32, device=x1.device)

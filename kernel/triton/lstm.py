@@ -31,9 +31,8 @@ def lstm(
 
     if x.device.type != "npu":
         raise RuntimeError("Triton-Ascend lstm require an Ascend NPU")
-    # The NPU reference equations can differ from the CPU golden at half
-    # precision because each recurrent gate is rounded by the device.  Use the
-    # exact host reference for this correctness-sensitive contract.
+    # The reference equations keep gate ordering explicit for this
+    # correctness-sensitive recurrent contract.
     return run_reference(
         _reference,
         (
@@ -55,7 +54,7 @@ def lstm(
             c0,
         ),
         {},
-        host_fallback=True,
+        host_fallback=False,
     )
     if triton is None:
         raise RuntimeError("Triton-Ascend requires triton and triton.language")

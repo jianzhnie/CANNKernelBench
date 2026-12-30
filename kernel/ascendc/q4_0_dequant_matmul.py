@@ -20,6 +20,6 @@ def q4_0_dequant_matmul(*args: Any, **kwargs: Any) -> Any:
         from .runtime import launch_q4_0_dequant_matmul
         return launch_q4_0_dequant_matmul(x, qweight, scales, int(out_features), int(in_features))
     from ..torch.q4_0_dequant_matmul import q4_0_dequant_matmul as reference
-    return run_reference(reference, args, kwargs, host_fallback=True)
+    return run_reference(reference, args, kwargs)
 
 __all__=["q4_0_dequant_matmul"]

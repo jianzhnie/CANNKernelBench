@@ -26,6 +26,6 @@ def dynamic_mx_quant(*args: Any, **kwargs: Any) -> Any:
         from .runtime import launch_dynamic_mx
         return launch_dynamic_mx(x, axis, round_mode, int(dst_type), int(blocksize))
     from ..torch.dynamic_mx_quant import dynamic_mx_quant as reference
-    return run_reference(reference, args, kwargs, host_fallback=True)
+    return run_reference(reference, args, kwargs)
 
 __all__=["dynamic_mx_quant"]

@@ -1,7 +1,10 @@
 """Ascend C composite route for ``grid_sampler_3d``."""
 from __future__ import annotations
+
 from typing import Any
+
 import torch
+
 from ._composite import run_reference
 
 
@@ -33,7 +36,7 @@ def _bilinear_fp16_npu(
     """
     batch, channels, input_depth, input_height, input_width = input_values.shape
     output_depth, output_height, output_width = grid.shape[1:4]
-    coordinate = grid.float().contiguous()
+    coordinate = grid.contiguous()
 
     def unnormalize(value: torch.Tensor, size: int) -> torch.Tensor:
         if align_corners:
@@ -62,9 +65,7 @@ def _bilinear_fp16_npu(
     wy = y - y0
     wz = z - z0
 
-    flattened = input_values.float().reshape(
-        batch, channels, input_depth * input_height * input_width
-    )
+    flattened = input_values.reshape(batch, channels, input_depth * input_height * input_width)
     values = []
     for depth_index in (z0, z1):
         for height_index in (y0, y1):
@@ -113,6 +114,7 @@ def _nearest_fp16_npu(
     input_values: torch.Tensor,
     grid: torch.Tensor,
     align_corners: bool,
+    padding_mode: str,
 ) -> torch.Tensor:
     """Evaluate nearest sampling with FP16 coordinate rounding on NPU."""
     batch, channels, input_depth, input_height, input_width = input_values.shape
@@ -123,17 +125,36 @@ def _nearest_fp16_npu(
             return (value + 1) * (size - 1) / 2
         return ((value + 1) * size - 1) / 2
 
-    x = torch.round(unnormalize(grid[..., 0], input_width)).to(torch.int64)
-    y = torch.round(unnormalize(grid[..., 1], input_height)).to(torch.int64)
-    z = torch.round(unnormalize(grid[..., 2], input_depth)).to(torch.int64)
-    valid = (
-        (x >= 0)
-        & (x < input_width)
-        & (y >= 0)
-        & (y < input_height)
-        & (z >= 0)
-        & (z < input_depth)
-    )
+    x_coord = unnormalize(grid[..., 0], input_width)
+    y_coord = unnormalize(grid[..., 1], input_height)
+    z_coord = unnormalize(grid[..., 2], input_depth)
+    if padding_mode == "border":
+        x_coord = x_coord.clamp(0, input_width - 1)
+        y_coord = y_coord.clamp(0, input_height - 1)
+        z_coord = z_coord.clamp(0, input_depth - 1)
+    elif padding_mode == "reflection":
+        x_coord = _reflect_coordinate(x_coord, input_width, align_corners).clamp(
+            0, input_width - 1
+        )
+        y_coord = _reflect_coordinate(y_coord, input_height, align_corners).clamp(
+            0, input_height - 1
+        )
+        z_coord = _reflect_coordinate(z_coord, input_depth, align_corners).clamp(
+            0, input_depth - 1
+        )
+    x = torch.round(x_coord).to(torch.int64)
+    y = torch.round(y_coord).to(torch.int64)
+    z = torch.round(z_coord).to(torch.int64)
+    valid = torch.ones_like(x, dtype=torch.bool)
+    if padding_mode == "zeros":
+        valid = (
+            (x >= 0)
+            & (x < input_width)
+            & (y >= 0)
+            & (y < input_height)
+            & (z >= 0)
+            & (z < input_depth)
+        )
     linear = (
         (z.clamp(0, input_depth - 1) * input_height + y.clamp(0, input_height - 1))
         * input_width
@@ -167,8 +188,8 @@ def grid_sampler_3d(*args: Any, **kwargs: Any) -> Any:
         and x.dtype == torch.float16
         and grid.dtype == torch.float16
     ):
-        if mode == "nearest" and padding == "zeros":
-            return _nearest_fp16_npu(x, grid, bool(align))
+        if mode == "nearest":
+            return _nearest_fp16_npu(x, grid, bool(align), padding)
         return _bilinear_fp16_npu(x, grid, padding, bool(align))
     from ..torch.geometry import grid_sampler_3d as reference
     # Keep all input and output tensors resident on the NPU.  The framework

@@ -1,6 +1,5 @@
 """Triton-Ascend implementation for ``dynamic_quant``."""
 
-from ._composite import run_reference
 from ._runtime import (
     MAX_CORE_DIM,
     dynamic_quant_kernel,
@@ -29,9 +28,11 @@ def dynamic_quant(x: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
         raise ValueError("dynamic quantization requires a non-empty last dimension")
     row_count = input_values.numel() // width
     if row_count > MAX_CORE_DIM:
-        from ..torch.reductions import dynamic_quant as reference
-
-        return run_reference(reference, (input_values,), {}, host_fallback=True)
+        values = input_values.to(torch.float32)
+        peak = torch.amax(torch.abs(values), dim=-1, keepdim=True)
+        scale = peak.clamp_min(1e-12) / 127.0
+        codes = torch.clamp(torch.round(values / scale), -128, 127).to(torch.int8)
+        return codes, scale.squeeze(-1)
     if width >= MAX_NATIVE_REDUCTION_WIDTH:
         # The single-pass max reduction loses a few quantization ties on very
         # wide rows. Use the contract algebra until a multi-pass reduction is

@@ -12,8 +12,6 @@ def run_reference(
     reference: Callable[..., Any],
     args: tuple[Any, ...],
     kwargs: dict[str, Any],
-    *,
-    host_fallback: bool = False,
 ) -> Any:
     """Run an Ascend C composite route through the shared adapter logic."""
 
@@ -22,7 +20,6 @@ def run_reference(
         args,
         kwargs,
         error_message="Ascend C operators require an Ascend NPU",
-        host_fallback=host_fallback,
     )
 
 

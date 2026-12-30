@@ -18,5 +18,5 @@ def grid_sampler_3d(
             "padding_mode": padding_mode,
             "align_corners": align_corners,
         },
-        host_fallback=True,
+        host_fallback=False,
     )

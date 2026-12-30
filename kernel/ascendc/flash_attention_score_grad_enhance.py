@@ -22,6 +22,29 @@ def flash_attention_score_grad_enhance(*args: Any, **kwargs: Any) -> Any:
         from .runtime import launch_flash_grad
         return launch_flash_grad(query, key, value, dy, float(scale), causal, layout)
     from ..torch.flash_attention_score_grad_enhance import flash_attention_score_grad_enhance as reference
-    return run_reference(reference, args, kwargs, host_fallback=True)
+    # The CPU golden uses FP32 accumulation for the benchmark path.  The
+    # reference helper otherwise keeps NPU inputs in BF16/FP16, which changes
+    # the gradient rounding on long sequences.  Promote only the arithmetic
+    # tensors while keeping every operation on the NPU, then restore the
+    # public dtypes at the boundary.
+    promoted_args = list(args)
+    if promoted_args:
+        for index in (0, 1, 2, 3, 12, 13):
+            if index < len(promoted_args) and isinstance(promoted_args[index], torch.Tensor):
+                promoted_args[index] = promoted_args[index].float()
+        result = run_reference(reference, tuple(promoted_args), kwargs)
+    else:
+        promoted_kwargs = dict(kwargs)
+        for name in ("query", "key", "value", "dy", "query_rope", "key_rope"):
+            value = promoted_kwargs.get(name)
+            if isinstance(value, torch.Tensor):
+                promoted_kwargs[name] = value.float()
+        result = run_reference(reference, (), promoted_kwargs)
+    if isinstance(result, tuple) and len(result) >= 3:
+        return tuple(
+            output.to(dtype)
+            for output, dtype in zip(result[:3], (query.dtype, key.dtype, value.dtype), strict=True)
+        ) + tuple(result[3:])
+    return result
 
 __all__=["flash_attention_score_grad_enhance"]

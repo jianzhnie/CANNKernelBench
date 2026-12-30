@@ -1,10 +1,12 @@
 """Ascend C gather with a native dim-0 kernel and safe fallback."""
 from __future__ import annotations
+
 from typing import Any
 
 import torch
 
 from ._composite import run_reference
+
 
 def gather(*args: Any, **kwargs: Any) -> Any:
     input_values = args[0] if args else kwargs.get("x", kwargs.get("input"))
@@ -20,7 +22,9 @@ def gather(*args: Any, **kwargs: Any) -> Any:
         and (dim if dim >= 0 else input_values.ndim + dim) == 0
         and input_values.ndim in (1, 2)
         and index_values.ndim == input_values.ndim
-        and input_values.dtype in (torch.float16, torch.bfloat16, torch.float32, torch.int32)
+        # The scalar FP32 conversion path is not bit-stable for BF16 rows on
+        # CANN 9.2. Keep BF16 gathers on the NPU reference implementation.
+        and input_values.dtype in (torch.float16, torch.float32, torch.int32)
     ):
         from .runtime import launch_gather_dim0
         return launch_gather_dim0(input_values, index_values)

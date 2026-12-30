@@ -21,7 +21,7 @@ def moe_gating_top_k_softmax(
         _reference,
         (x, finished, k),
         {},
-        host_fallback=True,
+        host_fallback=False,
     )
 
 

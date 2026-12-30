@@ -23,7 +23,7 @@ def mhc_post_grad(
         _reference,
         (grad_output, x, h_res, h_out, h_post),
         {},
-        host_fallback=True,
+        host_fallback=False,
     )
 
 

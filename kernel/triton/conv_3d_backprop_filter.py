@@ -27,7 +27,7 @@ def conv_3d_backprop_filter(
         _reference,
         (x, grad, strides, pads, dilations, groups, filter_size),
         {},
-        host_fallback=True,
+        host_fallback=False,
     )
 
 

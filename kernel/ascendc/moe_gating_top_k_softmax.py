@@ -13,6 +13,6 @@ def moe_gating_top_k_softmax(*args: Any, **kwargs: Any) -> Any:
         from .runtime import launch_moe_gating_top_k_softmax
         return launch_moe_gating_top_k_softmax(x, finished, int(k))
     from ..torch.moe_gating_top_k_softmax import moe_gating_top_k_softmax as reference
-    return run_reference(reference, args, kwargs, host_fallback=True)
+    return run_reference(reference, args, kwargs)
 
 __all__=["moe_gating_top_k_softmax"]

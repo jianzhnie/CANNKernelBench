@@ -19,7 +19,7 @@ def mhc_sinkhorn(
         _reference,
         (comb, iter_step, eps),
         {},
-        host_fallback=True,
+        host_fallback=False,
     )
 
 

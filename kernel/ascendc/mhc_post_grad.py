@@ -17,6 +17,6 @@ def mhc_post_grad(*args: Any, **kwargs: Any) -> Any:
         from .runtime import launch_mhc_post_grad
         return launch_mhc_post_grad(grad_output, x, h_res, h_out, h_post)
     from ..torch.mhc_post_grad import mhc_post_grad as reference
-    return run_reference(reference, args, kwargs, host_fallback=True)
+    return run_reference(reference, args, kwargs)
 
 __all__ = ["mhc_post_grad"]

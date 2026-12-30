@@ -24,7 +24,7 @@ def grouped_matmul(
         _reference,
         (x, weight, bias, group_list, split_item, transpose_weight),
         {},
-        host_fallback=True,
+        host_fallback=False,
     )
 
 

@@ -30,7 +30,7 @@ def image_resize_normalize(*args: Any, **kwargs: Any) -> Any:
         return launch_image_resize_normalize(x, mean, std, int(out_h), int(out_w), bool(align_corners))
     from ..torch.fused import image_resize_normalize as reference
 
-    return run_reference(reference, args, kwargs, host_fallback=True)
+    return run_reference(reference, args, kwargs)
 
 
 __all__ = ["image_resize_normalize"]

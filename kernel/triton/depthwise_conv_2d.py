@@ -28,7 +28,7 @@ def depthwise_conv_2d(
         _reference,
         (x, weight, bias, kernelSize, stride, padding, dilation, groups),
         {},
-        host_fallback=True,
+        host_fallback=False,
     )
 
 

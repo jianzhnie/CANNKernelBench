@@ -27,6 +27,6 @@ def fused_causal_conv1d(*args: Any, **kwargs: Any) -> Any:
             computed = 0 if num_computed is None else int(num_computed.reshape(-1)[0].item())
             return launch_fused_causal_conv(x, weight, states, slot, computed, bool(residual), activation, int(conv_mode))
     from ..torch.fused_causal_conv1d import fused_causal_conv1d as reference
-    return run_reference(reference, args, kwargs, host_fallback=True)
+    return run_reference(reference, args, kwargs)
 
 __all__=["fused_causal_conv1d"]

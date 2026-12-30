@@ -25,7 +25,7 @@ def dequant_swiglu_quant(
         _reference,
         (x, weight_scale, activation_scale, quant_scale, activate_left),
         {},
-        host_fallback=True,
+        host_fallback=False,
     )
 
 

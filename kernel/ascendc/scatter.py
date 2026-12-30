@@ -23,7 +23,9 @@ def scatter(*args: Any, **kwargs: Any) -> Any:
         and reduce in (None, "update")
         and data.ndim == indices.ndim == updates.ndim == 1
         and indices.numel() == updates.numel()
-        and data.dtype in (torch.float16, torch.bfloat16, torch.float32, torch.int32)
+        # The scalar FP32 conversion kernel is not bit-stable for half inputs
+        # on CANN 9.2. Keep FP16 and BF16 updates on the NPU reference path.
+        and data.dtype in (torch.float32, torch.int32)
         and updates.dtype == data.dtype
     ):
         from .runtime import launch_scatter_1d

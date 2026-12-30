@@ -1295,10 +1295,13 @@ __aicore__ inline float kernel_exp_approx(float z) {
     if (z < -20.0f) z = -20.0f;
     if (z > 20.0f) z = 20.0f;
     const float inv_ln2 = 1.4426950409f;
-    int32_t e = (int32_t)(z * inv_ln2);
+    float scaled = z * inv_ln2;
+    int32_t e = scaled >= 0.0f ? (int32_t)(scaled + 0.5f)
+                               : (int32_t)(scaled - 0.5f);
     float r = z - (float)e * 0.69314718056f;
-    float p = 1.0f + r * (1.0f + r * (0.5f + r * (0.16666667f +
-        r * (0.04166667f + r * 0.008333333f))));
+    float p = 1.0f + r * (1.0f + r * (0.5f + r * (0.1666666667f +
+        r * (0.0416666667f + r * (0.0083333333f + r *
+        (0.0013888889f + r * (0.0001984127f + r * 0.0000248016f)))))));
     int32_t bits = (e + 127) << 23;
     float two_e = *reinterpret_cast<float *>(&bits);
     return p * two_e;

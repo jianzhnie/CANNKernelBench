@@ -1,7 +1,5 @@
 """Triton-Ascend implementation for ``cross_entropy_loss``."""
 
-import torch.nn.functional as functional
-
 from ._runtime import (
     _native_cross_entropy_loss,
     cross_entropy_kernel,
@@ -9,6 +7,32 @@ from ._runtime import (
     torch,
     triton,
 )
+
+
+def _npu_cross_entropy_large(
+    x: torch.Tensor, target: torch.Tensor, reduction: str, ignore_index: int
+) -> torch.Tensor:
+    canonical = x.movedim(1, -1).contiguous()
+    row_count, width = canonical.numel() // canonical.shape[-1], canonical.shape[-1]
+    logits = canonical.reshape(row_count, width)
+    labels = target.reshape(-1).to(torch.int64)
+    losses = torch.empty(row_count, dtype=torch.float32, device=x.device)
+    for start in range(0, row_count, 128):
+        stop = min(start + 128, row_count)
+        chunk = logits[start:stop].to(torch.float32)
+        target_chunk = labels[start:stop]
+        mask = target_chunk != ignore_index
+        safe = target_chunk.masked_fill(~mask, 0)
+        values = torch.logsumexp(chunk, dim=-1) - chunk.gather(
+            1, safe[:, None]
+        ).squeeze(1)
+        losses[start:stop] = values.masked_fill(~mask, 0)
+    if reduction == "none":
+        return losses.reshape(target.shape).to(x.dtype)
+    total = losses.sum()
+    if reduction == "sum":
+        return total.to(x.dtype)
+    return (total / (labels != ignore_index).sum().clamp_min(1).to(torch.float32)).to(x.dtype)
 
 
 def cross_entropy_loss(
@@ -39,14 +63,12 @@ def cross_entropy_loss(
     # launch for the linear-cross-entropy L4 cases.  That exceeds the useful
     # compiler envelope on Ascend 910.  Evaluate those rare wide logits with
     # the exact reference and restore the NPU result, just as for BF16.
-    if x.dtype == torch.bfloat16 or x.numel() > 1_000_000 or (
+    if x.numel() > 1_000_000:
+        return _npu_cross_entropy_large(x, target, reduction, ignore_index)
+    if x.dtype == torch.bfloat16 or (
         x.ndim == 2 and x.shape[1] > 65536
     ):
-        target_cpu = target.to(torch.int64).cpu()
-        result = functional.cross_entropy(
-            x.cpu(), target_cpu, reduction=reduction, ignore_index=ignore_index
-        )
-        return result.to(x.device)
+        return _npu_cross_entropy_large(x, target, reduction, ignore_index)
     native_result = _native_cross_entropy_loss(x, target, reduction, ignore_index)
     if native_result is not None:
         return native_result

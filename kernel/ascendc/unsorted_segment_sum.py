@@ -19,7 +19,9 @@ def unsorted_segment_sum(*args: Any, **kwargs: Any) -> Any:
         and data.ndim in (1, 2)
         and segment_ids.ndim == 1
         and segment_ids.shape[0] == data.shape[0]
-        and data.dtype in (torch.float16, torch.bfloat16, torch.float32, torch.int32)
+        # The FP32 accumulation kernel is not bit-stable for BF16 rows on
+        # CANN 9.2. Keep BF16 segment sums on the NPU reference path.
+        and data.dtype in (torch.float16, torch.float32, torch.int32)
     ):
         from .runtime import launch_unsorted_segment_sum
         return launch_unsorted_segment_sum(data, segment_ids, int(num_segments))

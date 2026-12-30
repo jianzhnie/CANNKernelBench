@@ -17,6 +17,6 @@ def weight_quant_batch_matmul(*args: Any, **kwargs: Any) -> Any:
         from .runtime import launch_weight_quant_batch_matmul
         return launch_weight_quant_batch_matmul(x, weight, scale, offset, bias)
     from ..torch.weight_quant_batch_matmul import weight_quant_batch_matmul as reference
-    return run_reference(reference, args, kwargs, host_fallback=True)
+    return run_reference(reference, args, kwargs)
 
 __all__=["weight_quant_batch_matmul"]

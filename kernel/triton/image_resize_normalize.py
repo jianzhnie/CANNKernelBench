@@ -30,5 +30,5 @@ def image_resize_normalize(x, mean, std, out_h=224, out_w=224, align_corners=Fal
             "out_w": out_w,
             "align_corners": align_corners,
         },
-        host_fallback=True,
+        host_fallback=False,
     )

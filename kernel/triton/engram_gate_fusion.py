@@ -45,7 +45,7 @@ def engram_gate_fusion(
             norm_eps,
         ),
         {},
-        host_fallback=True,
+        host_fallback=False,
     )
 
 

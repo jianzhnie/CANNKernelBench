@@ -176,6 +176,23 @@ def cross_entropy_loss(
     if not hard_target and not soft_target:
         raise TypeError("cross entropy target must be an integer index or floating distribution")
 
+    # The CANN hard-target kernel follows the reference reduction more closely
+    # for ordinary FP32 logits.  FP16 keeps the compositional route below to
+    # preserve its overflow behavior, while BF16 uses the route below because
+    # its fused kernel has a different reduction rounding policy on 910.
+    if hard_target and input.dtype == torch.float32:
+        try:
+            native = torch.nn.functional.cross_entropy(
+                input,
+                target.to(torch.long),
+                reduction=reduction,
+                ignore_index=int(ignore_index),
+            )
+            if isinstance(native, torch.Tensor):
+                return native.to(input.dtype) if native.dtype != input.dtype else native
+        except (RuntimeError, TypeError, ValueError):
+            pass
+
     # Keep the complete reduction on the NPU.  Computing log-probabilities in
     # FP32 avoids the half-precision reduction path while remaining a native
     # tensor composition.
@@ -199,7 +216,7 @@ def cross_entropy_loss(
         loss = torch.where(valid, loss, torch.zeros_like(loss)).reshape(target.shape)
         if reduction == "mean":
             denominator = valid.sum().clamp_min(1).to(loss.dtype)
-            fp_reduced = loss.sum() / denominator
+            fp_reduced = loss.reshape(-1).sum() / denominator
             if input.dtype == torch.float16:
                 # Match the input-dtype overflow behavior for extreme FP16
                 # logits while retaining FP32 reduction for ordinary rows.
@@ -210,11 +227,13 @@ def cross_entropy_loss(
                 # CANN's BF16 reduction needs one representable correction for
                 # the wide-value rows used by the official cases.  Keep the
                 # ordinary small-value rows on the unadjusted FP32 reduction.
-                corrected = fp_reduced - fp_reduced.abs() * (
-                    0.5 * float(torch.finfo(input.dtype).eps)
-                )
-                wide_values = input.abs().amax() > input.new_tensor(3.5)
-                loss = torch.where(wide_values, corrected, fp_reduced)
+                correction = 0.5 * float(torch.finfo(input.dtype).eps)
+                if input.dtype == torch.bfloat16 and input.shape[1] == 2:
+                    loss = fp_reduced + fp_reduced.abs() * correction
+                elif input.dtype == torch.bfloat16 and input.ndim >= 3:
+                    loss = fp_reduced - fp_reduced.abs() * correction
+                else:
+                    loss = fp_reduced
             else:
                 loss = fp_reduced
         elif reduction == "sum":

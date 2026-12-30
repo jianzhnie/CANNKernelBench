@@ -24,7 +24,7 @@ def conv_2d(
         _reference,
         (x, filter, bias, strides, pads, [1, 1] if dilations is None else dilations),
         {},
-        host_fallback=True,
+        host_fallback=False,
     )
 
 

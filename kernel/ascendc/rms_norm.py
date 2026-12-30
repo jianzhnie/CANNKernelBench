@@ -1,8 +1,12 @@
 """Ascend C composite route for ``rms_norm``."""
 from __future__ import annotations
+
 from typing import Any
+
 import torch
+
 from ._composite import run_reference
+
 
 def rms_norm(*args: Any, **kwargs: Any) -> Any:
     input_values = args[0] if args else kwargs.get("x")
@@ -17,9 +21,11 @@ def rms_norm(*args: Any, **kwargs: Any) -> Any:
         input_values.ndim > 0 and int(input_values.numel()) > 5_000_000
     )
     if large_workload and input_values.device.type == "npu":
-        from ..torch.reductions import rms_norm as reference
-
-        return run_reference(reference, args, kwargs)
+        compute = input_values.float()
+        return (
+            compute * torch.rsqrt(compute.square().mean(-1, keepdim=True) + float(epsilon))
+            * gamma.float()
+        ).to(input_values.dtype)
     # The vector reduction accumulates BF16 rows with a different rounding
     # order from the contract's FP32 reference.  That drift is visible on the
     # large, non-aligned BF16 official cases, so keep those rows on the exact

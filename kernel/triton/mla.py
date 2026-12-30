@@ -40,7 +40,7 @@ def mla(
             is_causal,
         ),
         {},
-        host_fallback=True,
+        host_fallback=False,
     )
     if triton is None:
         raise RuntimeError("Triton-Ascend requires triton and triton.language")

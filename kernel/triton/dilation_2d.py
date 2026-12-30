@@ -35,7 +35,7 @@ def dilation_2d(
             data_format,
         ),
         {},
-        host_fallback=True,
+        host_fallback=False,
     )
 
 

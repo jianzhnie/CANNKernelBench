@@ -25,14 +25,13 @@ def kimi_delta_attention(
 
     if q.device.type != "npu":
         raise RuntimeError("Triton-Ascend kimi_delta_attention require an Ascend NPU")
-    # The recurrent matrix state exceeds the Ascend 910 UB envelope for the
-    # official widths.  Use the exact host reference instead of emitting a
-    # kernel that fails compilation before producing any output.
+    # The recurrent matrix state exceeds the single-program UB envelope.
+    # Use the NPU reference recurrence for the official widths.
     return run_reference(
         _reference,
         (q, k, v, g, beta, initial_state, use_qk_l2norm, scaleValue),
         {},
-        host_fallback=True,
+        host_fallback=False,
     )
     if triton is None:
         raise RuntimeError("Triton-Ascend requires triton and triton.language")

@@ -28,6 +28,8 @@ def lact_ttt_chunk(*args: Any, **kwargs: Any) -> Any:
         from .runtime import launch_lact
         return launch_lact(q, k, v, w1, w2, w3, lr, int(chunk), False, bool(update_first))
     from ..torch.lact_ttt_chunk import lact_ttt_chunk as reference
+    if q is not None and q.device.type == "npu" and q.dtype == torch.bfloat16:
+        return run_reference(reference, args, kwargs)
     return run_reference(reference, args, kwargs)
 
 __all__=["lact_ttt_chunk"]

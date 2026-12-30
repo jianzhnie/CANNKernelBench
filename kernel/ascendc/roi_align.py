@@ -18,6 +18,6 @@ def roi_align(*args: Any, **kwargs: Any) -> Any:
         from .runtime import launch_roi_align
         return launch_roi_align(x, boxes, int(output_height), int(output_width), float(spatial_scale), int(sampling_ratio), bool(aligned))
     from ..torch.roi_align import roi_align as reference
-    return run_reference(reference, args, kwargs, host_fallback=True)
+    return run_reference(reference, args, kwargs)
 
 __all__=["roi_align"]

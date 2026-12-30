@@ -21,8 +21,14 @@ def _cross_entropy_algebra(
     ignore_index: int,
 ) -> torch.Tensor:
     """Evaluate hard-target cross entropy without the fragile fused NPU kernel."""
+    # Match the public torch cross-entropy contract on each device. NPU
+    # low-precision logits must stay in their input dtype because CANN's
+    # log-softmax handles overflow and Inf/NaN propagation differently after
+    # an explicit FP32 promotion.
     compute_input = (
-        input.to(torch.float32)
+        input
+        if input.device.type == "npu"
+        else input.to(torch.float32)
         if input.dtype in (torch.float16, torch.bfloat16)
         else input
     )

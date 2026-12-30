@@ -24,7 +24,6 @@ def depthwise_conv_2d(*args: Any, **kwargs: Any) -> Any:
     )
     if large_workload and x.device.type == "npu":
         from ..torch.depthwise_conv_2d import depthwise_conv_2d as reference
-
         return run_reference(reference, args, kwargs)
     if (
         x is not None
@@ -59,7 +58,7 @@ def depthwise_conv_2d(*args: Any, **kwargs: Any) -> Any:
         return launch_depthwise_conv2d(x, filt, bias, stride, padding, dilation)
     from ..torch.depthwise_conv_2d import depthwise_conv_2d as reference
 
-    return run_reference(reference, args, kwargs, host_fallback=True)
+    return run_reference(reference, args, kwargs)
 
 
 __all__ = ["depthwise_conv_2d"]

@@ -42,6 +42,18 @@ def apply_rope(x, rope_cos, rope_sin):
     return (xf * cos + rotated * sin).to(x.dtype)
 
 
+def _query_projection(q_c: torch.Tensor, w_uk: torch.Tensor) -> torch.Tensor:
+    """Project each head with an explicit FP32 reduction order on NPU."""
+    if q_c.device.type != "npu":
+        return torch.einsum("bsnd,ndh->bsnh", q_c, w_uk)
+    outputs = []
+    for head in range(q_c.shape[2]):
+        outputs.append(
+            (q_c[:, :, head, :, None] * w_uk[head][None, None, :, :]).sum(dim=-2)
+        )
+    return torch.stack(outputs, dim=2)
+
+
 def mla_prolog(
     token_x: torch.Tensor,
     w_dq: torch.Tensor,
@@ -105,7 +117,7 @@ def mla_prolog(
     qr = qr.reshape(B, S, N, D + Dr)
     q_c = qr[..., :D]
     q_r_raw = qr[..., D:]
-    query = torch.einsum('bsnd,ndh->bsnh', q_c, w_uk)
+    query = _query_projection(q_c, w_uk)
     cos_exp = rope_cos.unsqueeze(2).expand(-1, -1, N, -1)
     sin_exp = rope_sin.unsqueeze(2).expand(-1, -1, N, -1)
     query_rope = apply_rope(q_r_raw, cos_exp, sin_exp)

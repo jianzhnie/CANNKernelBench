@@ -6,11 +6,10 @@ from ._runtime import MAX_CORE_DIM, launch_configuration, rms_norm_kernel, torch
 def _host_rms_norm(
     input_values: torch.Tensor, weight_values: torch.Tensor, epsilon: float
 ) -> torch.Tensor:
-    values = input_values.cpu().to(torch.float32)
-    weight_cpu = weight_values.cpu().to(torch.float32)
+    values = input_values.to(torch.float32)
+    weight_float = weight_values.to(torch.float32)
     output = values * torch.rsqrt(values.square().mean(dim=-1, keepdim=True) + epsilon)
-    output = output * weight_cpu
-    return output.to(input_values.dtype).to(input_values.device)
+    return (output * weight_float).to(input_values.dtype)
 
 
 def rms_norm(x: torch.Tensor, gamma: torch.Tensor, epsilon: float = 1e-6) -> torch.Tensor:

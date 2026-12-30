@@ -186,8 +186,10 @@ def _attention_compute(
         # Sparse modes carry a compressed candidate mask. Logical visibility
         # is reconstructed per sequence in the bounded reference.
         explicit = slice_optional(mask, b, ql, kl, calc_device) if mode == 0 else None
-        for h0 in range(0, hq, 4):
-            h1 = min(h0 + 4, hq)
+        # Keep one query head per matmul to match the official golden's
+        # accumulation order for the FP32 validation path.
+        for h0 in range(hq):
+            h1 = h0 + 1
             headmap = (torch.arange(h0, h1) // (hq // hk)).to(device=calc_device)
             kh, vh = kb[headmap], vb[headmap]
             for q0 in range(0, ql, 256):
@@ -216,9 +218,8 @@ def _attention_compute(
                     blocked = F.pad(blocked, (sink, 0), value=False)
                 score = score.masked_fill(blocked, -40000.0)
                 rm = score.max(-1, keepdim=True).values
-                ex = torch.exp(score - rm)
-                rs = ex.sum(-1, keepdim=True)
-                prob = ex / rs
+                prob = torch.softmax(score, dim=-1)
+                rs = torch.exp(score - rm).sum(-1, keepdim=True)
                 ob[h0:h1, q0:q1] = prob @ vh
                 rowmax[h0:h1, q0:q1], rowsum[h0:h1, q0:q1] = rm, rs
                 if dyb is not None:
@@ -290,7 +291,7 @@ def attention_grad(query, key, value, dy, **kwargs):
 def _attention_grad_impl(query, key, value, dy, **kwargs):
     # The input hook can leave the original dtype in the CPU oracle call.
     # Select the oracle precision here so that it stays distinct from the bench.
-    native = query.device.type == "npu" and query.dtype in (torch.float16, torch.bfloat16)
+    native = query.device.type == "npu"
     calc_device = query.device if native else torch.device("cpu")
     calc_dtype = query.dtype if native else (
         torch.float32 if _BENCH_PRECISION else torch.float64

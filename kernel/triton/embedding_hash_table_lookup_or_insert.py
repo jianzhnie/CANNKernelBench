@@ -35,7 +35,7 @@ def embedding_hash_table_lookup_or_insert(
             filter_key,
         ),
         {},
-        host_fallback=True,
+        host_fallback=False,
     )
 
 

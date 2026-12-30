@@ -17,7 +17,7 @@ def transpose(x: torch.Tensor, perm: list[int]) -> torch.Tensor:
         return run_reference(reference, (x, perm), {})
     if list(perm) != [1, 0] or x.ndim != 2:
         from ..torch.transpose import transpose as reference
-        return run_reference(reference, (x, perm), {}, host_fallback=True)
+        return run_reference(reference, (x, perm), {})
     if not compiler_available():
         raise RuntimeError("Ascend C transpose requires bisheng and ASCEND_HOME_PATH")
     from .runtime import launch_transpose

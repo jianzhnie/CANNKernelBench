@@ -23,7 +23,7 @@ def kv_cache_append(
         _reference,
         (k_cache, v_cache, new_k, new_v, slot_mapping),
         {},
-        host_fallback=True,
+        host_fallback=False,
     )
 
 

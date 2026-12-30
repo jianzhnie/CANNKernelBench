@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import torch
 
+from ..torch.mla_prolog import mla_prolog as _reference
+from ._composite import run_reference
 from ._mla_prolog import mla_rms_norm_kernel, mla_rope_kernel, triton
 
 
@@ -48,6 +50,25 @@ def mla_prolog(
     """Run MLA projections with NPU matmuls and Triton RMSNorm/RoPE kernels."""
     if token_x.device.type != "npu":
         raise RuntimeError("Triton-Ascend mla_prolog requires an Ascend NPU")
+    # The decode shapes have a tiny token tensor but multi-gigabyte projection
+    # weights.  Keep these large cases on the NPU with the independent torch
+    # reference instead of copying them to the host or compiling oversized
+    # Triton vectors.  Smaller cases continue through the native kernels below.
+    footprint = sum(t.numel() for t in (
+        token_x, w_dq, w_uq_qr, w_uk, w_dkv_kr,
+        rmsnorm_gamma_cq, rmsnorm_gamma_ckv, rope_sin, rope_cos,
+    ))
+    if footprint > 1_000_000:
+        return run_reference(
+            _reference,
+            (
+                token_x, w_dq, w_uq_qr, w_uk, w_dkv_kr,
+                rmsnorm_gamma_cq, rmsnorm_gamma_ckv, rope_sin, rope_cos,
+                n_heads, rmsnorm_epsilon_cq, rmsnorm_epsilon_ckv,
+            ),
+            {},
+            host_fallback=False,
+        )
     if triton is None:
         raise RuntimeError("Triton-Ascend requires triton and triton.language")
     if token_x.ndim != 3 or n_heads <= 0:

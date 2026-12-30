@@ -13,7 +13,7 @@ def flash_attention_score_grad_enhance(*args: Any, **kwargs: Any) -> Any:
         flash_attention_score_grad_enhance as reference,
     )
 
-    return run_reference(reference, args, kwargs, host_fallback=True)
+    return run_reference(reference, args, kwargs, host_fallback=False)
 
 
 __all__ = ["flash_attention_score_grad_enhance"]

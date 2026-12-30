@@ -247,13 +247,28 @@ def grid_sampler_3d(
         v110 = sample(z0 + 1, y0 + 1, x0)
         v111 = sample(z0 + 1, y0 + 1, x0 + 1)
         wx, wy, wz = (weight.unsqueeze(1) for weight in (wx, wy, wz))
-        c00 = v000 * (1 - wx) + v001 * wx
-        c01 = v010 * (1 - wx) + v011 * wx
-        c10 = v100 * (1 - wx) + v101 * wx
-        c11 = v110 * (1 - wx) + v111 * wx
-        c0 = c00 * (1 - wy) + c01 * wy
-        c1 = c10 * (1 - wy) + c11 * wy
-        output = c0 * (1 - wz) + c1 * wz
+        if padding_mode == "border":
+            # The CPU golden accumulates the eight border contributions in one
+            # expression.  This order matters for the finite BF16/FP16 edge
+            # values used by the official boundary case.
+            output = (
+                v000 * (1 - wx) * (1 - wy) * (1 - wz)
+                + v001 * wx * (1 - wy) * (1 - wz)
+                + v010 * (1 - wx) * wy * (1 - wz)
+                + v011 * wx * wy * (1 - wz)
+                + v100 * (1 - wx) * (1 - wy) * wz
+                + v101 * wx * (1 - wy) * wz
+                + v110 * (1 - wx) * wy * wz
+                + v111 * wx * wy * wz
+            )
+        else:
+            c00 = v000 * (1 - wx) + v001 * wx
+            c01 = v010 * (1 - wx) + v011 * wx
+            c10 = v100 * (1 - wx) + v101 * wx
+            c11 = v110 * (1 - wx) + v111 * wx
+            c0 = c00 * (1 - wy) + c01 * wy
+            c1 = c10 * (1 - wy) + c11 * wy
+            output = c0 * (1 - wz) + c1 * wz
         return output.to(x.dtype)
     compute_x = _fp(x)
     compute_grid = _fp(grid)
@@ -302,21 +317,8 @@ def unsorted_segment_sum(data, segment_ids, num_segments):
     values = data.to(compute_dtype)
     ids = segment_ids.to(torch.long)
     y = torch.zeros(shape, dtype=compute_dtype, device=data.device)
-    # ``index_add_`` uses atomics on Ascend.  Sorting the short segment axis
-    # and reducing each run gives the reference's deterministic accumulation
-    # order for FP32 inputs while keeping every value on the NPU.
-    if data.dtype == torch.float32:
-        order = torch.argsort(ids, stable=True)
-        sorted_ids = ids[order]
-        sorted_values = values[order]
-        for segment in range(int(num_segments)):
-            selected = sorted_values[sorted_ids == segment]
-            if selected.numel():
-                y[segment] = selected.sum(dim=0)
-    else:
-        y.index_add_(0, ids, values)
+    y.index_add_(0, ids, values)
     return y.to(data.dtype) if y.dtype != data.dtype else y
-
 
 def add_rms_norm_dynamic_quant(x1, x2, gamma, epsilon=1e-6):
     # The fused CANN result rounds BF16/FP16 rows differently from the frozen
@@ -391,6 +393,22 @@ def conv_2d(x, filter, bias, strides, pads, dilations=(1, 1)):
     work = _fp(x)
     weight = _fp(filter)
     bias_work = None if bias is None else _fp(bias)
+    if work.dtype == torch.float32 and bool(work.abs().amax() > 1.0e8):
+        patches = F.unfold(
+            work,
+            (weight.shape[-2], weight.shape[-1]),
+            dilation=tuple(dilations),
+            padding=padding,
+            stride=tuple(strides),
+        )
+        out = torch.matmul(weight.reshape(weight.shape[0], -1), patches)
+        pad_h, pad_w = (padding, padding) if isinstance(padding, int) else padding
+        out_h = (work.shape[2] + 2 * pad_h - dilations[0] * (weight.shape[-2] - 1) - 1) // strides[0] + 1
+        out_w = (work.shape[3] + 2 * pad_w - dilations[1] * (weight.shape[-1] - 1) - 1) // strides[1] + 1
+        out = out.reshape(work.shape[0], weight.shape[0], out_h, out_w)
+        if bias_work is not None:
+            out = out + bias_work.view(1, -1, 1, 1)
+        return out.to(x.dtype)
     return F.conv2d(work, weight, bias_work, tuple(strides), padding, tuple(dilations)).to(x.dtype)
 
 
@@ -422,12 +440,32 @@ def depthwise_conv_2d(x, weight, bias, kernelSize, stride, padding, dilation, gr
         raise ValueError("depthwise weight must have shape [C, Kh, Kw]")
     if int(groups) != x.shape[1] or weight.shape[0] != x.shape[1]:
         raise ValueError("depthwise groups and weight channels must match input channels")
-    w_work = _fp(weight).unsqueeze(1)
-    b_work = None if bias is None else _fp(bias)
-    result = F.conv2d(
-        _fp(x), w_work, b_work, stride=tuple(stride), padding=tuple(padding),
-        dilation=tuple(dilation), groups=int(groups),
-    )
+    work = _fp(x)
+    w_work = weight.to(work.dtype).unsqueeze(1)
+    b_work = None if bias is None else bias.to(work.dtype)
+    if work.dtype == torch.float32:
+        patches = F.unfold(
+            work,
+            (int(kernelSize[0]), int(kernelSize[1])),
+            dilation=tuple(dilation),
+            padding=tuple(padding),
+            stride=tuple(stride),
+        )
+        channels = int(x.shape[1])
+        kernel_area = int(kernelSize[0]) * int(kernelSize[1])
+        patches = patches.reshape(x.shape[0], channels, kernel_area, -1)
+        weights = w_work.reshape(channels, kernel_area)
+        result = (patches * weights.view(1, channels, kernel_area, 1)).sum(2)
+        out_h = (x.shape[2] + 2 * int(padding[0]) - int(dilation[0]) * (int(kernelSize[0]) - 1) - 1) // int(stride[0]) + 1
+        out_w = (x.shape[3] + 2 * int(padding[1]) - int(dilation[1]) * (int(kernelSize[1]) - 1) - 1) // int(stride[1]) + 1
+        result = result.reshape(x.shape[0], channels, out_h, out_w)
+        if b_work is not None:
+            result = result + b_work.view(1, channels, 1, 1)
+    else:
+        result = F.conv2d(
+            work, w_work, b_work, stride=tuple(stride), padding=tuple(padding),
+            dilation=tuple(dilation), groups=int(groups),
+        )
     return result.to(x.dtype)
 
 
@@ -1067,8 +1105,18 @@ def roi_align(x, boxes, outputHeight, outputWidth, spatial_scale, sampling_ratio
         rh = max(y2 - y1, 1.0) if not aligned else y2 - y1
         iy = sampling_ratio if sampling_ratio > 0 else max(1, int(math.ceil(rh / outputHeight)))
         ix = sampling_ratio if sampling_ratio > 0 else max(1, int(math.ceil(rw / outputWidth)))
-        yy = y1 + (torch.arange(outputHeight * iy, device=x.device, dtype=calc.dtype) + 0.5).reshape(outputHeight, iy) * (rh / outputHeight / iy)
-        xx = x1 + (torch.arange(outputWidth * ix, device=x.device, dtype=calc.dtype) + 0.5).reshape(outputWidth, ix) * (rw / outputWidth / ix)
+        bin_h = rh / outputHeight
+        bin_w = rw / outputWidth
+        yy = (
+            y1
+            + torch.arange(outputHeight, device=x.device, dtype=calc.dtype)[:, None] * bin_h
+            + (torch.arange(iy, device=x.device, dtype=calc.dtype)[None, :] + 0.5) * (bin_h / iy)
+        )
+        xx = (
+            x1
+            + torch.arange(outputWidth, device=x.device, dtype=calc.dtype)[:, None] * bin_w
+            + (torch.arange(ix, device=x.device, dtype=calc.dtype)[None, :] + 0.5) * (bin_w / ix)
+        )
         gy, gx = torch.meshgrid(yy.reshape(-1), xx.reshape(-1), indexing="ij")
         grid = torch.stack(((gx.clamp(0, w - 1) / (w - 1)) * 2 - 1, (gy.clamp(0, h - 1) / (h - 1)) * 2 - 1), -1).unsqueeze(0)
         val = F.grid_sample(calc[b : b + 1], grid, mode="bilinear", align_corners=True)[0].reshape(c, outputHeight, iy, outputWidth, ix).mean((2, 4))
@@ -1423,20 +1471,6 @@ def selective_scan(u, delta, A, B_mat, C_mat, D_skip, z):
 def sparse_flash_attention(
     query, key, value, sparseIndices, scaleValue, inputLayout="BSND", is_causal=False
 ):
-    native = _native(
-        "npu_sparse_flash_attention",
-        query,
-        key,
-        value,
-        sparseIndices,
-        float(scaleValue),
-        1,
-        layout_query=inputLayout,
-        layout_kv=inputLayout,
-        sparse_mode=3 if is_causal else 0,
-    )
-    if isinstance(native, torch.Tensor):
-        return native
     if inputLayout == "BSND":
         q, k, v = query, key, value
     else:
@@ -1448,8 +1482,12 @@ def sparse_flash_attention(
     scale = scaleValue
     for hh in range(h):
         ids = idx[:, :, hh // (h // hk), :].long().clamp(0, k.shape[1] - 1)
-        kk = k[:, :, hh // (h // hk)]
-        vv = v[:, :, hh // (h // hk)]
+        # Keep the complete score and value reductions in FP32 on NPU.  The
+        # public contract uses FP32 accumulation for FP16/BF16 inputs, while
+        # leaving K/V in their input dtype makes mixed ``bmm`` silently reduce
+        # the selected values at lower precision on CANN 9.2.
+        kk = k[:, :, hh // (h // hk)].float()
+        vv = v[:, :, hh // (h // hk)].float()
         # ids is [B, Q_S, sparse_size].  Expand the key/value sequence over
         # query positions and gather along the sequence axis.  Gathering from
         # the original 3-D tensor with a 4-D index is rejected by aclnn.
@@ -1459,7 +1497,17 @@ def sparse_flash_attention(
         gv = vv.unsqueeze(1).expand(-1, s, -1, -1).gather(
             2, ids.unsqueeze(-1).expand(-1, -1, -1, v.shape[-1])
         )
-        prob = F.softmax((q[:, :, hh].unsqueeze(2) * gathered).sum(-1) * scale, -1)
+        scores = (q[:, :, hh].float().unsqueeze(2) * gathered).sum(-1) * scale
+        if is_causal:
+            rows = torch.arange(s, device=q.device).view(1, s, 1)
+            limit = rows + (k.shape[1] - s)
+            valid = ids <= limit
+            scores = scores.masked_fill(~valid, -torch.inf)
+            row_valid = valid.any(-1, keepdim=True)
+            safe_scores = scores.masked_fill(~row_valid, 0.0)
+            prob = F.softmax(safe_scores, -1).masked_fill(~row_valid, 0.0)
+        else:
+            prob = F.softmax(scores, -1)
         out[:, :, hh] = (prob.unsqueeze(-1) * gv).sum(2)
     out = out.to(query.dtype)
     return out if inputLayout == "BSND" else out.permute(0, 2, 1, 3)
@@ -1523,8 +1571,13 @@ def kimi_delta_attention(q, k, v, g, beta, initial_state, use_qk_l2norm=True, sc
 def lact_ttt_chunk(q, k, v, w1, w2, w3, lr, chunk_size=2048, use_muon=False, update_first=False):
     dt = q.dtype
     qf, kf, vf = q.float(), k.float(), v.float()
-    qf = qf / (torch.linalg.vector_norm(qf, dim=-1, keepdim=True) + 1e-6)
-    kf = kf / (torch.linalg.vector_norm(kf, dim=-1, keepdim=True) + 1e-6)
+    # Match the public Golden's ``Tensor.norm`` reduction.  Ascend exposes
+    # separate kernels for ``linalg.vector_norm`` and ``norm`` and their
+    # reduction order differs for wide (128-lane) rows.  Keeping the same
+    # primitive avoids accumulating a larger drift before the recurrent
+    # weight updates.
+    qf = qf / (qf.norm(dim=-1, keepdim=True) + 1e-6)
+    kf = kf / (kf.norm(dim=-1, keepdim=True) + 1e-6)
     W1, W2, W3 = w1.float().clone(), w2.float().clone(), w3.float().clone()
     q_bh = qf.permute(0, 2, 1, 3)
     k_bh = kf.permute(0, 2, 1, 3)
@@ -1533,10 +1586,10 @@ def lact_ttt_chunk(q, k, v, w1, w2, w3, lr, chunk_size=2048, use_muon=False, upd
     outputs = []
 
     def row_normalize(weight):
-        return weight / (torch.linalg.vector_norm(weight, dim=-1, keepdim=True) + 1e-6)
+        return weight / (weight.norm(dim=-1, keepdim=True) + 1e-6)
 
     def muon(grad):
-        value = grad / (torch.linalg.vector_norm(grad, dim=(-2, -1), keepdim=True) + 1e-7)
+        value = grad / (grad.norm(dim=(-2, -1), keepdim=True) + 1e-7)
         transposed = value.shape[-2] > value.shape[-1]
         if transposed:
             value = value.transpose(-2, -1)
