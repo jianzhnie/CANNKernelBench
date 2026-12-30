@@ -6,8 +6,6 @@ import math
 
 import torch
 
-from ..torch.mla import mla as _reference
-from ._composite import run_reference
 from ._mla import mla_kernel, triton
 
 
@@ -26,22 +24,6 @@ def mla(
 
     if q_nope.device.type != "npu":
         raise RuntimeError("Triton-Ascend mla requires an Ascend NPU")
-    return run_reference(
-        _reference,
-        (
-            q_nope,
-            q_rope,
-            k_nope,
-            k_rope,
-            v,
-            numKVHeads,
-            scaleValue,
-            inputLayout,
-            is_causal,
-        ),
-        {},
-        host_fallback=False,
-    )
     if triton is None:
         raise RuntimeError("Triton-Ascend requires triton and triton.language")
     if inputLayout not in ("BSND", "BNSD"):

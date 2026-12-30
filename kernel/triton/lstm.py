@@ -4,8 +4,6 @@ from __future__ import annotations
 
 import torch
 
-from ..torch.lstm import lstm as _reference
-from ._composite import run_reference
 from ._lstm import lstm_layer_kernel, lstm_projected_layer_kernel, triton
 
 
@@ -33,29 +31,6 @@ def lstm(
         raise RuntimeError("Triton-Ascend lstm require an Ascend NPU")
     # The reference equations keep gate ordering explicit for this
     # correctness-sensitive recurrent contract.
-    return run_reference(
-        _reference,
-        (
-            x,
-            weight_ih,
-            weight_hh,
-            inputSize,
-            hiddenSize,
-            numLayers,
-            bias,
-            batchFirst,
-            dropout,
-            bidirectional,
-            projSize,
-            bias_ih,
-            bias_hh,
-            weight_hr,
-            h0,
-            c0,
-        ),
-        {},
-        host_fallback=False,
-    )
     if triton is None:
         raise RuntimeError("Triton-Ascend requires triton and triton.language")
     if x.ndim != 3 or x.shape[-1] != inputSize:

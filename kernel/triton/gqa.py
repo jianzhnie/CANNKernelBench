@@ -4,8 +4,6 @@ from __future__ import annotations
 
 import torch
 
-from ..torch.gqa import gqa as _reference
-from ._composite import run_reference
 from ._gqa import gqa_kernel, triton
 
 
@@ -24,12 +22,6 @@ def gqa(
 
     if query.device.type != "npu":
         raise RuntimeError("Triton-Ascend gqa requires an Ascend NPU")
-    return run_reference(
-        _reference,
-        (query, key, value, scaleValue, is_causal),
-        {},
-        host_fallback=False,
-    )
     if triton is None:
         raise RuntimeError("Triton-Ascend requires triton and triton.language")
     if query.ndim != 4 or key.ndim != 4 or value.ndim != 4:

@@ -4,8 +4,6 @@ from __future__ import annotations
 
 import torch
 
-from ..torch.roi_align import roi_align as _reference
-from ._composite import run_reference
 from ._roi_align import roi_align_kernel, triton
 
 
@@ -22,12 +20,6 @@ def roi_align(
 
     if x.device.type != "npu":
         raise RuntimeError("Triton-Ascend roi_align require an Ascend NPU")
-    return run_reference(
-        _reference,
-        (x, boxes, outputHeight, outputWidth, spatial_scale, sampling_ratio, aligned),
-        {},
-        host_fallback=False,
-    )
     if triton is None:
         raise RuntimeError("Triton-Ascend requires triton and triton.language")
     if x.ndim != 4 or boxes.ndim != 2 or boxes.shape[1] != 5:

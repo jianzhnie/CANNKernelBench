@@ -6,8 +6,6 @@ import math
 
 import torch
 
-from ..torch.kimi_delta_attention import kimi_delta_attention as _reference
-from ._composite import run_reference
 from ._kimi import kimi_delta_kernel, triton
 
 
@@ -27,12 +25,6 @@ def kimi_delta_attention(
         raise RuntimeError("Triton-Ascend kimi_delta_attention require an Ascend NPU")
     # The recurrent matrix state exceeds the single-program UB envelope.
     # Use the NPU reference recurrence for the official widths.
-    return run_reference(
-        _reference,
-        (q, k, v, g, beta, initial_state, use_qk_l2norm, scaleValue),
-        {},
-        host_fallback=False,
-    )
     if triton is None:
         raise RuntimeError("Triton-Ascend requires triton and triton.language")
     if q.ndim != 4 or k.shape != q.shape or g.shape != q.shape:
