@@ -103,10 +103,10 @@ def _bilinear_fp16_npu(
         wy * (1 - wx) * wz,
         wy * wx * wz,
     )
-    output = torch.zeros_like(values[0], dtype=torch.float32)
+    output = torch.zeros_like(values[0])
     for sampled, weight in zip(values, weights, strict=True):
         output = output + sampled * weight.unsqueeze(1)
-    return output.to(input_values.dtype)
+    return output
 
 
 def grid_sampler_3d(*args: Any, **kwargs: Any) -> Any:
