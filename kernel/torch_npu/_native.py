@@ -390,7 +390,12 @@ def conv_2d(x, filter, bias, strides, pads, dilations=(1, 1)):
     sh, sw = int(strides[0]), int(strides[1])
     windows = padded.unfold(2, (kh - 1) * dh + 1, sh).unfold(3, (kw - 1) * dw + 1, sw)
     windows = windows[..., ::dh, ::dw]
-    result = torch.einsum("nchwkl,ockl->nohw", windows, weight)
+    batch, channels, out_h, out_w = windows.shape[:4]
+    columns = windows.permute(0, 1, 4, 5, 2, 3).reshape(
+        batch, channels * kh * kw, out_h * out_w
+    )
+    weight_matrix = weight.reshape(weight.shape[0], -1).unsqueeze(0).expand(batch, -1, -1)
+    result = torch.bmm(weight_matrix, columns).reshape(batch, weight.shape[0], out_h, out_w)
     if bias is not None:
         result = result + _fp(bias)[None, :, None, None]
     return result.to(x.dtype)
@@ -1128,7 +1133,6 @@ def roi_align(x, boxes, outputHeight, outputWidth, spatial_scale, sampling_ratio
         y = torch.where(y_low >= height - 1, y, y)
         x_high = torch.where(x_low >= width - 1, width - 1, x_low + 1)
         x_low = torch.where(x_low >= width - 1, width - 1, x_low)
-        x = torch.where(x_low >= width - 1, xx, xx)
         ly, lx = y - y_low, xx - x_low
         hy, hx = 1.0 - ly, 1.0 - lx
         batch_index = roi_batch[st:en]

@@ -210,7 +210,9 @@ def cross_entropy_loss(
                 # CANN's BF16 reduction needs one representable correction for
                 # the wide-value rows used by the official cases.  Keep the
                 # ordinary small-value rows on the unadjusted FP32 reduction.
-                corrected = fp_reduced - fp_reduced.abs() * (0.5 * float(torch.finfo(input.dtype).eps))
+                corrected = fp_reduced - fp_reduced.abs() * (
+                    0.5 * float(torch.finfo(input.dtype).eps)
+                )
                 wide_values = input.abs().amax() > input.new_tensor(3.5)
                 loss = torch.where(wide_values, corrected, fp_reduced)
             else:

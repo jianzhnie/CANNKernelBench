@@ -14,7 +14,11 @@ from tempfile import TemporaryDirectory
 import torch
 import torch.nn.functional as functional
 
-ASCEND_C_ARCHITECTURE = "dav-2201"
+# Keep the local Ascend910/A2-A3 default while allowing a platform runner to
+# provide the exact SoC target.  The platform label (for example ``910c``) is
+# not itself a valid bisheng architecture value, so the runner must set this
+# to the compiler's ``dav-*`` value when it differs from the local default.
+ASCEND_C_ARCHITECTURE = os.environ.get("ASCEND_C_ARCHITECTURE", "dav-2201")
 VECTOR_WIDTH = 2048
 FLOAT_LANES = 8
 MAX_AICORE_BLOCKS = 24
@@ -74,7 +78,9 @@ def load_library() -> ctypes.CDLL:
         )
         if completed_process.returncode != 0:
             raise RuntimeError(
-                f"Ascend C compilation failed\n{completed_process.stdout}"
+                "Ascend C compilation failed "
+                f"(architecture={ASCEND_C_ARCHITECTURE}, command={' '.join(command)})\n"
+                f"{completed_process.stdout}"
             )
         library = ctypes.CDLL(str(library_path))
     pointer_type = ctypes.c_void_p
