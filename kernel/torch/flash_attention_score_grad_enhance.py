@@ -367,9 +367,7 @@ def flash_attention_score_grad_enhance(
         sink_num=sink_num,
     )
     dq, dk, dv = grads[:3]
-    if _BENCH_PRECISION:
-        return dq.to(query.dtype), dk.to(key.dtype), dv.to(value.dtype)
-    return dq, dk, dv
+    return dq.to(query.dtype), dk.to(key.dtype), dv.to(value.dtype)
 
 
 def flash_attention_score_grad_enhance_bench(*args, **kwargs):

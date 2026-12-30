@@ -44,7 +44,7 @@ def top_k(
         y, idx
     """
 
-    if x.device.type == "npu" and triton_top_k is not None:
+    if x.device.type == "npu" and callable(triton_top_k):
         try:
             return triton_top_k(x, k, dim, largest)
         except (NameError, RuntimeError, ValueError):

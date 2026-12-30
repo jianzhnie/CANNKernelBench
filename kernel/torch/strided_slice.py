@@ -60,7 +60,7 @@ def strided_slice(
     Returns:
         输出张量，切片结果
     """
-    if x.device.type == "npu" and triton_strided_slice is not None:
+    if x.device.type == "npu" and callable(triton_strided_slice):
         try:
             return triton_strided_slice(
                 x,

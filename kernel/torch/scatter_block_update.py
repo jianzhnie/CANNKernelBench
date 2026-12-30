@@ -64,7 +64,7 @@ def scatter_block_update(
 
     公式: scatter_block_update(...)
     """
-    if input.device.type == "npu" and triton_scatter_block_update is not None:
+    if input.device.type == "npu" and callable(triton_scatter_block_update):
         try:
             return triton_scatter_block_update(input, indices, update)
         except (NameError, RuntimeError, ValueError):

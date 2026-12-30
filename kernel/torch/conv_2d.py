@@ -53,7 +53,7 @@ def conv_2d(
     dilation = (dilations[0], dilations[1])
 
     output_dtype = x.dtype
-    if x.device.type == "npu" and x.dtype in (torch.float16, torch.bfloat16):
+    if x.dtype in (torch.float16, torch.bfloat16):
         x = x.to(torch.float32)
         filter = filter.to(torch.float32)
         bias = bias.to(torch.float32)

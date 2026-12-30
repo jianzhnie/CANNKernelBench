@@ -38,7 +38,11 @@ def aggregate_hidden(
     返回:
         output: [S, B, H] 卷积输出, 数据类型与 input 一致
     """
-    if input.device.type == "npu" and triton_aggregate_hidden is not None:
+    if (
+        input.device.type == "npu"
+        and int(input.numel()) <= 5_000_000
+        and triton_aggregate_hidden is not None
+    ):
         try:
             return triton_aggregate_hidden(input, weight, mask)
         except (NameError, RuntimeError, ValueError):

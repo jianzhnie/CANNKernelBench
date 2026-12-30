@@ -82,12 +82,12 @@ def linear_cross_entropy(
     Returns:
         loss: [1] 聚合后的交叉熵损失, float32
     """
-    if hidden.device.type == "npu" and triton_linear_cross_entropy is not None:
+    if hidden.device.type == "npu" and callable(triton_linear_cross_entropy):
         try:
             return triton_linear_cross_entropy(
                 hidden, weight, labels, reduction, ignore_index
             )
-        except (NameError, RuntimeError, ValueError):
+        except (NameError, RuntimeError, TypeError, ValueError):
             pass
     return _linear_cross_entropy_core(
         hidden, weight, labels, reduction, ignore_index, torch.float32

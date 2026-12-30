@@ -28,7 +28,7 @@ def arg_max(input: torch.Tensor, dim: int, keepdim: bool = False) -> torch.Tenso
 
 def cummin(input: torch.Tensor, dim: int) -> tuple[torch.Tensor, torch.Tensor]:
     """Return cumulative minima and their source indices."""
-    if input.device.type == "npu" and triton_cummin is not None:
+    if input.device.type == "npu" and int(input.numel()) <= 5_000_000 and triton_cummin is not None:
         try:
             return triton_cummin(input, dim)
         except (NameError, RuntimeError, ValueError):

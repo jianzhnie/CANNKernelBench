@@ -32,6 +32,22 @@ import torch.nn.functional as F
 
 # ============================================================
 # cann-bench Golden 入口
+
+
+def _depthwise_conv1d_reference(
+    padded_input: torch.Tensor, weight: torch.Tensor
+) -> torch.Tensor:
+    """Depthwise causal convolution without oneDNN's large-shape path.
+
+    The CPU image's oneDNN kernel can fail with ``illegal immediate parameter``
+    for the large bfloat16 cases.  The tap-wise formulation preserves the
+    reference semantics and keeps the accumulation order explicit.
+    """
+
+    windows = padded_input.float().unfold(0, weight.shape[0], 1)
+    return (windows * weight.float().transpose(0, 1).unsqueeze(0)).sum(-1).to(
+        padded_input.dtype
+    )
 # ============================================================
 
 
@@ -46,14 +62,14 @@ def fused_causal_conv1d(
     block_idx_first_scheduled_token: Optional[torch.Tensor] = None,
     block_idx_last_scheduled_token: Optional[torch.Tensor] = None,
     initial_state_idx: Optional[torch.Tensor] = None,
-    activation: Optional[str] = None,
     pad_slot_id: int = -1,
-    run_mode: int = 0,
     max_query_len: int = -1,
     residual_connection: int = 1,
     block_size: int = 128,
     conv_mode: int = 1,
     inplace: bool = False,
+    activation: Optional[str] = "none",
+    run_mode: int = 0,
 ) -> tuple[torch.Tensor, torch.Tensor]:
     """FusedCausalConv1d 的 Torch Golden 参考实现。
 
@@ -628,15 +644,25 @@ def causal_conv1d_golden(
                 ]
 
         # Step 3: 因果卷积
-        result = F.conv1d(
-            padded_input.transpose(0, 1).unsqueeze(0),  # (1, dim, width-1+seq_len)
-            weight.transpose(0, 1).unsqueeze(1),  # (dim, 1, width)
-            bias=None,
-            stride=1,
-            padding=0,
-            groups=dim,
-        )
-        result = result.squeeze(0).transpose(0, 1)
+        try:
+            result = F.conv1d(
+                padded_input.float().transpose(0, 1).unsqueeze(0),
+                weight.float().transpose(0, 1).unsqueeze(1),
+                bias=None,
+                stride=1,
+                padding=0,
+                groups=dim,
+            ).to(x.dtype)
+            result = result.squeeze(0).transpose(0, 1)
+        except RuntimeError as exc:
+            message = str(exc).lower()
+            if not (
+                "illegal immediate parameter" in message
+                or "broken promise" in message
+                or "xbyak" in message
+            ):
+                raise
+            result = _depthwise_conv1d_reference(padded_input, weight)
         # Pangu v2：将初始填充段置零
         if conv_mode == 1:
             assert num_computed_tokens is not None
