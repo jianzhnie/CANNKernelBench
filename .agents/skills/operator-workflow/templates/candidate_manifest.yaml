@@ -7,6 +7,13 @@ soc: Ascend910C
 backend: ascendc
 parent_reference: <reference_candidate_or_baseline>
 commit: <git_commit>
+lineage:
+  decision_id: <D0.0>
+  lever_id: <lever_id>
+  depends_on: []
+  state: PENDING
+  outcome: null
+  rollback_reason: null
 trial:
   number: 0
   max_trials: 10
@@ -32,4 +39,6 @@ artifacts:
   npu_precision: <npu_precision.json>
   profile_summary: <profile_summary.json>
   delivery: <delivery.json>
+  resume_snapshot: <resume_snapshot.json>
+  placeholder_ledger: <placeholders.json>
 state: created

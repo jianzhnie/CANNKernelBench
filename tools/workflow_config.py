@@ -87,6 +87,26 @@ def _validate_execution_policy(execution: dict[str, Any]) -> None:
         raise ValueError("execution.trial_loop.final_rebenchmark must be boolean")
     if not isinstance(trial_loop.get("early_stop"), bool):
         raise ValueError("execution.trial_loop.early_stop must be boolean")
+    trial_pricing = _require_mapping(trial_loop, "lever_pricing")
+    if trial_pricing.get("enabled") is not True:
+        raise ValueError("execution.trial_loop.lever_pricing.enabled must be true")
+    if trial_pricing.get("require_single_device") is not True:
+        raise ValueError("execution.trial_loop.lever_pricing.require_single_device must be true")
+    measurements = trial_pricing.get("measurements")
+    if measurements != ["baseline", "add_one", "remove_one", "all_on"]:
+        raise ValueError(
+            "execution.trial_loop.lever_pricing.measurements must be "
+            "baseline/add_one/remove_one/all_on"
+        )
+    if trial_pricing.get("require_ablation_evidence") is not True:
+        raise ValueError(
+            "execution.trial_loop.lever_pricing.require_ablation_evidence must be true"
+        )
+    pricing_max_trials = trial_pricing.get("max_trials")
+    if pricing_max_trials != max_trials:
+        raise ValueError(
+            "execution.trial_loop.lever_pricing.max_trials must match trial_loop.max_trials"
+        )
 
     npu = _require_mapping(execution, "npu")
     devices = npu.get("devices")
@@ -133,6 +153,46 @@ def _validate_execution_policy(execution: dict[str, Any]) -> None:
         if metrics.get(key) is not True:
             raise ValueError(f"execution.verification.metrics.{key} must be true")
 
+    independent_judge = _require_mapping(verification, "independent_judge")
+    if independent_judge.get("enabled") is not True:
+        raise ValueError("execution.verification.independent_judge.enabled must be true")
+    judge_validator = independent_judge.get("validator")
+    if not isinstance(judge_validator, str) or not resolve_path(judge_validator).is_file():
+        raise ValueError("execution.verification.independent_judge.validator must exist")
+    if independent_judge.get("require_calibration") is not True:
+        raise ValueError(
+            "execution.verification.independent_judge.require_calibration must be true"
+        )
+
+    baseline_integrity = _require_mapping(verification, "baseline_integrity")
+    if baseline_integrity.get("enabled") is not True:
+        raise ValueError("execution.verification.baseline_integrity.enabled must be true")
+    baseline_validator = baseline_integrity.get("validator")
+    if not isinstance(baseline_validator, str) or not resolve_path(baseline_validator).is_file():
+        raise ValueError("execution.verification.baseline_integrity.validator must exist")
+    if baseline_integrity.get("timing_basis") not in {"device", "e2e"}:
+        raise ValueError(
+            "execution.verification.baseline_integrity.timing_basis must be device or e2e"
+        )
+    host_bound_limit = baseline_integrity.get("host_bound_limit")
+    if (
+        isinstance(host_bound_limit, bool)
+        or not isinstance(host_bound_limit, (int, float))
+        or not 0 <= host_bound_limit <= 1
+    ):
+        raise ValueError(
+            "execution.verification.baseline_integrity.host_bound_limit must be between 0 and 1"
+        )
+    max_age_seconds = baseline_integrity.get("max_age_seconds")
+    if (
+        isinstance(max_age_seconds, bool)
+        or not isinstance(max_age_seconds, int)
+        or max_age_seconds <= 0
+    ):
+        raise ValueError(
+            "execution.verification.baseline_integrity.max_age_seconds must be positive"
+        )
+
     optimization = _require_mapping(execution, "optimization")
     if optimization.get("one_lever_per_trial") is not True:
         raise ValueError("execution.optimization.one_lever_per_trial must be true")
@@ -144,6 +204,23 @@ def _validate_execution_policy(execution: dict[str, Any]) -> None:
     levers = optimization.get("ordered_levers")
     if not isinstance(levers, list) or not levers or len(set(levers)) != len(levers):
         raise ValueError("execution.optimization.ordered_levers must be a non-empty unique list")
+    lever_pricing = _require_mapping(optimization, "lever_pricing")
+    if lever_pricing.get("enabled") is not True:
+        raise ValueError("execution.optimization.lever_pricing.enabled must be true")
+    for key in ("template", "tool"):
+        value = lever_pricing.get(key)
+        if not isinstance(value, str) or not value.strip():
+            raise ValueError(f"execution.optimization.lever_pricing.{key} must be a path")
+        if not resolve_path(value).is_file():
+            raise ValueError(f"execution.optimization.lever_pricing.{key} does not exist: {value}")
+    for key in ("requires_precision_pass", "requires_one_device_lock"):
+        if lever_pricing.get(key) is not True:
+            raise ValueError(f"execution.optimization.lever_pricing.{key} must be true")
+    max_ablations = lever_pricing.get("max_ablations_per_trial")
+    if isinstance(max_ablations, bool) or not isinstance(max_ablations, int) or max_ablations < 1:
+        raise ValueError(
+            "execution.optimization.lever_pricing.max_ablations_per_trial must be positive"
+        )
 
     control_plane = _require_mapping(execution, "control_plane")
     if (
@@ -170,6 +247,30 @@ def _validate_execution_policy(execution: dict[str, Any]) -> None:
         raise ValueError("execution.control_plane evaluation timeouts must be positive")
     if control_plane["consecutive_failure_threshold"] == 0:
         raise ValueError("execution.control_plane.consecutive_failure_threshold must be positive")
+    resume = _require_mapping(control_plane, "resume")
+    if resume.get("require_digest_match") is not True:
+        raise ValueError("execution.control_plane.resume.require_digest_match must be true")
+    if not isinstance(resume.get("snapshot_file"), str) or not resume["snapshot_file"].strip():
+        raise ValueError("execution.control_plane.resume.snapshot_file must be a non-empty path")
+    frozen_inputs = resume.get("frozen_inputs")
+    if not isinstance(frozen_inputs, list) or not frozen_inputs:
+        raise ValueError("execution.control_plane.resume.frozen_inputs must be non-empty")
+    lineage = _require_mapping(control_plane, "lineage")
+    if lineage.get("enabled") is not True or lineage.get("require_decision_id") is not True:
+        raise ValueError("execution.control_plane.lineage must require decision IDs")
+    if lineage.get("require_dependencies") is not True:
+        raise ValueError("execution.control_plane.lineage.require_dependencies must be true")
+    states = lineage.get("states")
+    if states != ["PENDING", "KEEP_PATCH", "REVERT_PATCH", "HOLD_PATCH"]:
+        raise ValueError("execution.control_plane.lineage.states are invalid")
+    failure_policy = _require_mapping(control_plane, "failure_policy")
+    if failure_policy.get("require_unbundle_after_threshold") is not True:
+        raise ValueError("execution.control_plane.failure_policy must require unbundling")
+    if failure_policy.get("block_promotion_with_open_placeholders") is not True:
+        raise ValueError("execution.control_plane.failure_policy must block open placeholders")
+    threshold = failure_policy.get("unchanged_bundle_threshold")
+    if isinstance(threshold, bool) or not isinstance(threshold, int) or threshold < 1:
+        raise ValueError("execution.control_plane.failure_policy threshold must be positive")
 
 
 def _validate_local_skill(skill: dict[str, Any]) -> None:

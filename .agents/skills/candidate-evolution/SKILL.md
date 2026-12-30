@@ -28,6 +28,39 @@ For a tuning study, express each lever as a small patch with an expected
 mechanism, run it against the same reference, and store the measured delta. Do
 not accept a prose-only explanation of a speedup.
 
+For an expensive or late-stage tuning study, use the optional lever-pricing
+artifact from `operator-workflow/templates/lever_pricing.yaml`. Measure the
+reference baseline, the all-on recipe, each lever added alone, and each lever
+removed from the all-on recipe on the same precision-passing input set. Record
+variants only when they share the same device lock and timing protocol. Price
+the evidence with:
+
+```bash
+python3 tools/rsi/price_levers.py \
+  --input <lever_pricing.yaml> --output <priced_levers.json>
+```
+
+The tool ranks measured marginal evidence. It does not run a benchmark or
+promote a candidate. `add_one_delta_us`, `remove_penalty_us`, and the raw
+timings remain auditable. The study is valid only when precision passed, the
+reference and candidate used one exclusive NPU lock, and every timing uses the
+same device-synchronized window. A lever-pricing study is bounded by
+`execution.trial_loop.max_trials` and cannot bypass the one-lever-per-trial
+policy.
+
+Record every design change in a decision lineage. Each record has a stable
+`decision_id`, `lever_id`, `depends_on` list, patch state, measured outcome, and
+rollback reason when applicable. Use `PENDING` while the patch is under test,
+`KEEP_PATCH` after the gates pass, `REVERT_PATCH` after a measured regression,
+and `HOLD_PATCH` when the evidence is incomplete. Unknown dependencies and
+duplicate decision IDs block promotion.
+
+High-risk mechanisms are mounted one at a time. If the same unchanged bundle
+fails twice, stop retrying it unchanged, split the bundle, and run an isolated
+probe for one mechanism. Add a `[PLACEHOLDER: ...]` entry when a conservative
+placeholder is retained. An open placeholder ledger blocks promotion. Replace
+it with a `[RESTORED: ...]` record after the real mechanism is validated.
+
 Use `execution.optimization.ordered_levers` as the search order. A trial changes
 one listed lever or one coherent design decision, then reruns the contract and
 precision gates before measuring. Keep a candidate only when its valid
@@ -62,6 +95,35 @@ times, failure streak, retry count, and the last gate result. Respect the
 configured evaluation timeout, smoke-test timeout, transient retry budget, and
 cooldown between NPU jobs. A stale heartbeat requires an explicit resume event
 and a fresh gate run before promotion.
+
+At campaign creation, write `control_plane.resume.snapshot_file` with
+`tools.rsi.candidate_evolution snapshot`. The snapshot includes the SHA256 of
+all configured frozen inputs, task contracts, hardware configuration, workflow
+configuration, and this skill. A resume must recompute that digest and refuse
+to continue when any input or expected campaign metadata changed.
+
+Use the same frozen-input list for creation and resume:
+
+```bash
+python3 tools/rsi/candidate_evolution.py snapshot \
+  --root . \
+  --output <resume_snapshot.json> \
+  tasks config/hardware_910c.yaml config/agent_workflow.yaml \
+  .agents/skills/candidate-evolution
+python3 tools/rsi/candidate_evolution.py resume-check \
+  --root . --snapshot <resume_snapshot.json>
+```
+
+Runtime caches and bytecode are excluded from the digest. Source, contract,
+hardware, and workflow changes remain resume blockers.
+
+For expensive or high-impact levers, use the optional `lever_pricing` campaign.
+Keep one locked NPU for the complete pricing table and measure the same baseline
+case with the lever added alone, removed from the full stack, and all enabled.
+Record the device, lock ID, trial count, timing basis, and raw measurements in a
+JSON artifact. The trial count cannot exceed `execution.trial_loop.max_trials`.
+Use the measured add-one, remove-one, and all-on deltas to decide whether the
+lever remains in the search prefix.
 
 Use the local gates:
 

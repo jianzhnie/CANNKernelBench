@@ -1,0 +1,15 @@
+schema_version: 1
+campaign_id: <operator>-910c-lever-pricing-001
+operator: <operator>
+# All timings must come from synchronized NPU measurements after precision pass.
+baseline_us: 0.0
+all_on_us: 0.0
+levers:
+  - id: <lever-id>
+    expected_mechanism: <resource or dependency being changed>
+    in_stack: true
+    add_one_us: 0.0
+    remove_one_us: 0.0
+    variants:
+      - id: <variant-id>
+        timing_us: 0.0

@@ -10,6 +10,13 @@ reference:
   module: tasks/<level>/<operator>/golden.py
   entry: <operator>
   baseline: kernel/torch/<module>.py
+baseline_integrity:
+  reference_artifact: gates/reference_baseline.json
+  architecture_artifact: gates/architecture_baseline.json
+  judge_artifact: gates/judge_definition.json
+  integrity_gate: gates/baseline_integrity.json
+  timing_basis: device
+  require_precision_pass: true
 cases:
   source: tasks/<level>/<operator>/cases.yaml
   public: all
@@ -28,6 +35,23 @@ search:
     - double_buffer
     - vector_pipeline
     - dtype_accumulation
+  lever_pricing:
+    enabled: true
+    require_single_device: true
+    measurements: [baseline, add_one, remove_one, all_on]
+    require_ablation_evidence: true
+lineage:
+  enabled: true
+  decision_file: .artifacts/rsi/<operator>/<campaign_id>/decisions/lineage.json
+  states: [PENDING, KEEP_PATCH, REVERT_PATCH, HOLD_PATCH]
+failure_policy:
+  unchanged_bundle_threshold: 2
+  require_unbundle_after_threshold: true
+  placeholder_ledger: .artifacts/rsi/<operator>/<campaign_id>/placeholders.json
+resume:
+  snapshot_file: .artifacts/rsi/<operator>/<campaign_id>/resume_snapshot.json
+  require_digest_match: true
+  frozen_inputs: [tasks, config/hardware_910c.yaml, config/agent_workflow.yaml]
 acceptance:
   compile_pass: true
   runtime_pass: true

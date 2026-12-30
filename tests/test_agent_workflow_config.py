@@ -37,12 +37,15 @@ def test_910c_workflow_configuration_is_consistent() -> None:
         "candidate_implementation"
     )
     execution = workflow["execution"]
-    assert execution["trial_loop"] == {
-        "max_trials": 10,
-        "profile_after_trial": 1,
-        "final_rebenchmark": True,
-        "early_stop": False,
-    }
+    trial_loop = execution["trial_loop"]
+    assert trial_loop["max_trials"] == 10
+    assert trial_loop["profile_after_trial"] == 1
+    assert trial_loop["final_rebenchmark"] is True
+    assert trial_loop["early_stop"] is False
+    trial_pricing = trial_loop["lever_pricing"]
+    assert trial_pricing["enabled"] is True
+    assert trial_pricing["require_single_device"] is True
+    assert trial_pricing["measurements"] == ["baseline", "add_one", "remove_one", "all_on"]
     assert execution["npu"]["devices"] == ["npu:0", "npu:1", "npu:2", "npu:3"]
     assert execution["npu"]["device_lock"]["enabled"] is True
     verification = execution["verification"]
@@ -52,10 +55,22 @@ def test_910c_workflow_configuration_is_consistent() -> None:
     assert verification["static_checker"].endswith("validate_triton_impl.py")
     assert verification["metrics"]["mean_relative_error"] == "MERE"
     assert verification["metrics"]["max_relative_error"] == "MARE"
+    judge = verification["independent_judge"]
+    assert judge["enabled"] is True
+    assert judge["require_calibration"] is True
+    baseline_integrity = verification["baseline_integrity"]
+    assert baseline_integrity["enabled"] is True
+    assert baseline_integrity["timing_basis"] == "device"
+    assert baseline_integrity["host_bound_limit"] == 0.20
     optimization = execution["optimization"]
     assert optimization["one_lever_per_trial"] is True
     assert optimization["ordered_levers"][0] == "constexpr_parameters"
     assert optimization["split_after_generic_pass"] is True
+    lever_pricing = optimization["lever_pricing"]
+    assert lever_pricing["enabled"] is True
+    assert lever_pricing["requires_precision_pass"] is True
+    assert lever_pricing["requires_one_device_lock"] is True
+    assert lever_pricing["max_ablations_per_trial"] == 4
     control_plane = execution["control_plane"]
     assert control_plane["state_file"].endswith("/state.json")
     assert control_plane["consecutive_failure_threshold"] == 3

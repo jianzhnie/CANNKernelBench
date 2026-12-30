@@ -15,7 +15,11 @@ ROOT = Path(__file__).resolve().parents[4]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from tools.workflow_config import load_hardware_config, load_workflow_config
+from tools.rsi.candidate_evolution import (  # noqa: E402
+    validate_decision_lineage,
+    validate_placeholder_ledger,
+)
+from tools.workflow_config import load_hardware_config, load_workflow_config  # noqa: E402
 
 
 def load_mapping(path: Path) -> dict[str, Any]:
@@ -25,14 +29,23 @@ def load_mapping(path: Path) -> dict[str, Any]:
     return payload
 
 
-def evaluate(candidate: dict[str, Any], workflow: dict[str, Any], hardware: dict[str, Any]) -> tuple[str, list[str]]:
+def evaluate(
+    candidate: dict[str, Any],
+    workflow: dict[str, Any],
+    hardware: dict[str, Any],
+    *,
+    manifest_path: Path | None = None,
+) -> tuple[str, list[str]]:
     policy = workflow["promotion"]
     errors: list[str] = []
     gates = candidate.get("gates", {})
     for gate in ("compile_pass", "runtime_pass", "precision_pass", "package_pass"):
         if policy.get(f"required_{gate}", True) and gates.get(gate) is not True:
             errors.append(f"gate failed: {gate}")
-    if candidate.get("soc") != hardware["soc"] or candidate.get("target_hardware") != hardware["target_hardware"]:
+    if (
+        candidate.get("soc") != hardware["soc"]
+        or candidate.get("target_hardware") != hardware["target_hardware"]
+    ):
         errors.append("candidate hardware does not match the configured 910C profile")
     if policy.get("require_no_regression", True) and candidate.get("no_regression") is not True:
         errors.append("no_regression is not true")
@@ -44,6 +57,32 @@ def evaluate(candidate: dict[str, Any], workflow: dict[str, Any], hardware: dict
     cv = candidate.get("coefficient_of_variation")
     if cv is None or float(cv) > float(policy.get("max_coefficient_of_variation", 0.05)):
         errors.append("coefficient_of_variation exceeds the promotion limit")
+    lineage = candidate.get("lineage")
+    if isinstance(lineage, dict):
+        lineage_errors = validate_decision_lineage(lineage)
+        errors.extend(f"lineage: {error}" for error in lineage_errors)
+        if lineage.get("state") != "KEEP_PATCH":
+            errors.append("lineage state must be KEEP_PATCH for promotion")
+    artifacts = candidate.get("artifacts")
+    placeholder_path = artifacts.get("placeholder_ledger") if isinstance(artifacts, dict) else None
+    if isinstance(placeholder_path, str) and placeholder_path and "<" not in placeholder_path:
+        candidate_root = manifest_path.parent if manifest_path else Path.cwd()
+        ledger_path = Path(placeholder_path)
+        if not ledger_path.is_absolute():
+            ledger_path = candidate_root / ledger_path
+        if not ledger_path.is_file():
+            errors.append(f"placeholder ledger does not exist: {ledger_path}")
+        else:
+            try:
+                ledger = json.loads(ledger_path.read_text(encoding="utf-8"))
+                entries = ledger.get("entries") if isinstance(ledger, dict) else ledger
+                if not isinstance(entries, list):
+                    raise ValueError("placeholder ledger must contain an entries list")
+                result = validate_placeholder_ledger(entries)
+                if result["promotion_blocked"]:
+                    errors.append("open or invalid placeholder ledger blocks promotion")
+            except (OSError, TypeError, ValueError, json.JSONDecodeError) as error:
+                errors.append(f"placeholder ledger could not be validated: {error}")
     return ("PROMOTED" if not errors else "DISCARDED"), errors
 
 
@@ -58,7 +97,7 @@ def main(argv: list[str] | None = None) -> int:
         candidate = load_mapping(args.candidate)
         workflow = load_workflow_config(args.workflow)
         hardware = load_hardware_config(args.hardware)
-        state, errors = evaluate(candidate, workflow, hardware)
+        state, errors = evaluate(candidate, workflow, hardware, manifest_path=args.candidate)
     except (OSError, ValueError, yaml.YAMLError) as error:
         print(f"promotion evaluation failed: {error}", file=sys.stderr)
         return 2
@@ -74,10 +113,14 @@ def main(argv: list[str] | None = None) -> int:
     }
     output = args.output or args.candidate.with_name(f"{args.candidate.stem}.decision.yaml")
     output.parent.mkdir(parents=True, exist_ok=True)
-    output.write_text(yaml.safe_dump(decision, sort_keys=False, allow_unicode=True), encoding="utf-8")
+    output.write_text(
+        yaml.safe_dump(decision, sort_keys=False, allow_unicode=True), encoding="utf-8"
+    )
     if state == "PROMOTED":
         args.candidate.parent.mkdir(parents=True, exist_ok=True)
-        args.candidate.with_name("PROMOTED").write_text(decision["decided_at"] + "\n", encoding="utf-8")
+        args.candidate.with_name("PROMOTED").write_text(
+            decision["decided_at"] + "\n", encoding="utf-8"
+        )
     print(json.dumps(decision, ensure_ascii=False, indent=2))
     return 0 if state == "PROMOTED" else 1
 
