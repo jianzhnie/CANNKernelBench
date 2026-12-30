@@ -13,6 +13,10 @@ cann: 9.1.0
 firmware: unknown
 driver: unknown
 commit: <git-sha>
+execution:
+  device: npu:0
+  lock_kind: profile
+  lock_timeout_seconds: 3600
 compile_pass: true
 runtime_pass: true
 precision_pass: true

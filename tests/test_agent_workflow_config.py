@@ -36,6 +36,29 @@ def test_910c_workflow_configuration_is_consistent() -> None:
     assert workflow["execution_order"].index("task_review") < workflow["execution_order"].index(
         "candidate_implementation"
     )
+    execution = workflow["execution"]
+    assert execution["trial_loop"] == {
+        "max_trials": 10,
+        "profile_after_trial": 1,
+        "final_rebenchmark": True,
+        "early_stop": False,
+    }
+    assert execution["npu"]["devices"] == ["npu:0", "npu:1", "npu:2", "npu:3"]
+    assert execution["npu"]["device_lock"]["enabled"] is True
+    verification = execution["verification"]
+    assert verification["all_cases_required"] is True
+    assert verification["benchmark_requires_precision_pass"] is True
+    assert verification["forbid_host_fallback"] is True
+    assert verification["static_checker"].endswith("validate_triton_impl.py")
+    assert verification["metrics"]["mean_relative_error"] == "MERE"
+    assert verification["metrics"]["max_relative_error"] == "MARE"
+    optimization = execution["optimization"]
+    assert optimization["one_lever_per_trial"] is True
+    assert optimization["ordered_levers"][0] == "constexpr_parameters"
+    assert optimization["split_after_generic_pass"] is True
+    control_plane = execution["control_plane"]
+    assert control_plane["state_file"].endswith("/state.json")
+    assert control_plane["consecutive_failure_threshold"] == 3
 
 
 def test_localized_skills_have_entrypoints_and_provenance() -> None:
@@ -147,6 +170,217 @@ def test_contract_gate_dry_run_is_dependency_light() -> None:
     payload = json.loads(result.stdout)
     assert payload["status"] == "planned"
     assert payload["levels"] == ["level2"]
+
+
+def test_npu_device_lock_serializes_a_child_command(tmp_path: Path) -> None:
+    script = SKILL_ROOT / "scripts" / "npu_device_lock.py"
+    result = subprocess.run(
+        [
+            sys.executable,
+            str(script),
+            "--device",
+            "npu:2",
+            "--kind",
+            "benchmark",
+            "--lock-root",
+            str(tmp_path),
+            "--",
+            sys.executable,
+            "-c",
+            "import os; print(os.environ['CANNKB_NPU_DEVICE'])",
+        ],
+        cwd=ROOT,
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert "NPU-DEVICE-LOCK benchmark npu:2" in result.stdout
+    assert "npu:2" in result.stdout
+
+
+def test_npu_device_lock_rejects_overlapping_profile(tmp_path: Path) -> None:
+    script = SKILL_ROOT / "scripts" / "npu_device_lock.py"
+    first = subprocess.Popen(
+        [
+            sys.executable,
+            str(script),
+            "--device",
+            "npu:1",
+            "--kind",
+            "benchmark",
+            "--lock-root",
+            str(tmp_path),
+            "--",
+            sys.executable,
+            "-c",
+            "import time; time.sleep(0.5)",
+        ],
+        cwd=ROOT,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+    )
+    try:
+        # Wait for the child to print the lock-acquired marker before trying
+        # the overlapping profile.  A fixed sleep races process startup and
+        # can let the second process acquire the lock on a busy host.
+        first_lock_line = first.stdout.readline() if first.stdout is not None else ""
+        assert "NPU-DEVICE-LOCK benchmark npu:1" in first_lock_line
+        second = subprocess.run(
+            [
+                sys.executable,
+                str(script),
+                "--device",
+                "npu:1",
+                "--kind",
+                "profile",
+                "--lock-root",
+                str(tmp_path),
+                "--timeout-seconds",
+                "0.1",
+                "--",
+                sys.executable,
+                "-c",
+                "print('unexpected')",
+            ],
+            cwd=ROOT,
+            check=False,
+            capture_output=True,
+            text=True,
+        )
+        assert second.returncode == 2
+        assert "timed out waiting for npu:1 profile lock" in second.stderr
+    finally:
+        first_stdout, first_stderr = first.communicate(timeout=3)
+        assert first.returncode == 0, first_stderr or first_stdout
+
+
+def test_npu_benchmark_dry_run_records_requested_device(tmp_path: Path) -> None:
+    script = SKILL_ROOT / "scripts" / "run_npu_benchmark.py"
+    output = tmp_path / "npu_benchmark.json"
+    result = subprocess.run(
+        [
+            sys.executable,
+            str(script),
+            "--device",
+            "npu:3",
+            "--levels",
+            "level1",
+            "--dry-run",
+            "--output",
+            str(output),
+        ],
+        cwd=ROOT,
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+
+    assert result.returncode == 0, result.stderr
+    payload = json.loads(output.read_text(encoding="utf-8"))
+    assert payload["status"] == "planned"
+    assert payload["device"] == "npu:3"
+    assert "npu:3" in payload["command"]
+
+
+def test_triton_precision_dry_run_wires_static_checker(tmp_path: Path) -> None:
+    script = SKILL_ROOT / "scripts" / "run_npu_benchmark.py"
+    output = tmp_path / "triton_precision.json"
+    result = subprocess.run(
+        [
+            sys.executable,
+            str(script),
+            "--device",
+            "npu:3",
+            "--backend",
+            "triton",
+            "--operator",
+            "exp",
+            "--levels",
+            "level1",
+            "--validate-first",
+            "--dry-run",
+            "--output",
+            str(output),
+        ],
+        cwd=ROOT,
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+
+    assert result.returncode == 0, result.stderr
+    payload = json.loads(output.read_text(encoding="utf-8"))
+    assert payload["status"] == "planned"
+    assert payload["backend"] == "triton"
+    assert payload["operator"] == "exp"
+    assert "validate_triton_impl.py" in " ".join(
+        payload["triton_static_check_command"]
+    )
+    assert "--backend" in payload["command"]
+    assert "--operator" in payload["command"]
+
+
+def test_triton_static_failure_blocks_npu_precision(tmp_path: Path) -> None:
+    script = SKILL_ROOT / "scripts" / "run_npu_benchmark.py"
+    output = tmp_path / "triton_precision_failure.json"
+    result = subprocess.run(
+        [
+            sys.executable,
+            str(script),
+            "--device",
+            "npu:3",
+            "--backend",
+            "triton",
+            "--operator",
+            "missing_operator",
+            "--validate-first",
+            "--output",
+            str(output),
+        ],
+        cwd=ROOT,
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+
+    assert result.returncode == 1
+    payload = json.loads(output.read_text(encoding="utf-8"))
+    assert payload["status"] == "fail"
+    assert payload["triton_static_check"]["status"] == "error"
+    assert payload["validation_command"] is None
+
+
+def test_triton_host_fallback_blocks_npu_precision(tmp_path: Path) -> None:
+    script = SKILL_ROOT / "scripts" / "run_npu_benchmark.py"
+    output = tmp_path / "triton_host_fallback.json"
+    result = subprocess.run(
+        [
+            sys.executable,
+            str(script),
+            "--device",
+            "npu:3",
+            "--backend",
+            "triton",
+            "--operator",
+            "rms_norm",
+            "--validate-first",
+            "--output",
+            str(output),
+        ],
+        cwd=ROOT,
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+
+    assert result.returncode == 1
+    payload = json.loads(output.read_text(encoding="utf-8"))
+    assert payload["status"] == "fail"
+    assert payload["triton_static_check"]["checks"]["no_host_fallback"]["passed"] is False
+    assert payload["validation_command"] is None
 
 
 def test_profile_summary_rejects_wrong_hardware(tmp_path: Path) -> None:

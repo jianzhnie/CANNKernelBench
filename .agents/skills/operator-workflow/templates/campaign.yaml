@@ -17,6 +17,10 @@ cases:
 search:
   max_candidates: 8
   max_cycles: 10
+  max_trials: 10
+  profile_after_trial: 1
+  final_rebenchmark: true
+  early_stop: false
   mutation_scope:
     - host_tiling
     - block_dim
@@ -33,3 +37,7 @@ acceptance:
   max_cv: 0.05
   require_no_regression: true
 artifacts: .artifacts/rsi/<operator>/<campaign_id>
+execution:
+  device: auto
+  lock_kind: benchmark
+  lock_timeout_seconds: 3600

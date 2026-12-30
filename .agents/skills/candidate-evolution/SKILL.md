@@ -28,6 +28,41 @@ For a tuning study, express each lever as a small patch with an expected
 mechanism, run it against the same reference, and store the measured delta. Do
 not accept a prose-only explanation of a speedup.
 
+Use `execution.optimization.ordered_levers` as the search order. A trial changes
+one listed lever or one coherent design decision, then reruns the contract and
+precision gates before measuring. Keep a candidate only when its valid
+per-case measurements meet `keep_if_speedup_at_least` and the promotion
+stability and no-regression gates still pass. A failed trial remains in the
+campaign evidence and is not silently folded into the next candidate.
+
+## Trial loop and device ownership
+
+Read `execution.trial_loop` from `config/agent_workflow.yaml` and record its
+`max_trials` in the campaign and candidate manifest. A trial is a validated
+candidate measurement, not a source edit. Use the configured sequence of
+precision, benchmark, profile, and evidence recording for every trial.
+
+Run all trials up to `max_trials` unless `early_stop` is explicitly enabled and
+the candidate has already passed precision, repeated-run stability, and
+no-regression checks. If `final_rebenchmark` is enabled, the promoted candidate
+must be timed again without a cached baseline.
+
+Allocate the NPU from `execution.npu.devices`. A benchmark and a profile share
+one exclusive lock for the selected device. Use
+`operator-workflow/scripts/npu_device_lock.py` for external profiler commands,
+and keep the selected device, lock kind, and timeout in the evidence. Never run
+two benchmark or profile processes on the same NPU.
+
+The device lock protects measurement integrity. It does not replace candidate
+isolation or the promotion gate.
+
+Persist campaign control state in the configured `control_plane.state_file`.
+Record trial number, phase, candidate ID, selected device, start and heartbeat
+times, failure streak, retry count, and the last gate result. Respect the
+configured evaluation timeout, smoke-test timeout, transient retry budget, and
+cooldown between NPU jobs. A stale heartbeat requires an explicit resume event
+and a fresh gate run before promotion.
+
 Use the local gates:
 
 ```bash

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 from pathlib import Path
 from typing import Any
 
@@ -68,6 +69,109 @@ def _require_list(payload: dict[str, Any], key: str) -> list[Any]:
     return value
 
 
+def _validate_execution_policy(execution: dict[str, Any]) -> None:
+    """Validate trial-loop and per-device NPU scheduling policy."""
+
+    trial_loop = _require_mapping(execution, "trial_loop")
+    max_trials = trial_loop.get("max_trials")
+    if isinstance(max_trials, bool) or not isinstance(max_trials, int) or max_trials < 1:
+        raise ValueError("execution.trial_loop.max_trials must be a positive integer")
+    profile_after_trial = trial_loop.get("profile_after_trial")
+    if (
+        isinstance(profile_after_trial, bool)
+        or not isinstance(profile_after_trial, int)
+        or profile_after_trial < 0
+    ):
+        raise ValueError("execution.trial_loop.profile_after_trial must be a non-negative integer")
+    if not isinstance(trial_loop.get("final_rebenchmark"), bool):
+        raise ValueError("execution.trial_loop.final_rebenchmark must be boolean")
+    if not isinstance(trial_loop.get("early_stop"), bool):
+        raise ValueError("execution.trial_loop.early_stop must be boolean")
+
+    npu = _require_mapping(execution, "npu")
+    devices = npu.get("devices")
+    if not isinstance(devices, list) or not devices:
+        raise ValueError("execution.npu.devices must be a non-empty list")
+    for device in devices:
+        if not isinstance(device, str) or re.fullmatch(r"npu:\d+", device) is None:
+            raise ValueError(f"execution.npu.devices contains invalid device {device!r}")
+    if len(set(devices)) != len(devices):
+        raise ValueError("execution.npu.devices must not contain duplicates")
+
+    lock = _require_mapping(npu, "device_lock")
+    if lock.get("enabled") is not True:
+        raise ValueError("execution.npu.device_lock.enabled must be true")
+    if not isinstance(lock.get("root"), str) or not lock["root"].strip():
+        raise ValueError("execution.npu.device_lock.root must be a non-empty path")
+    timeout = lock.get("timeout_seconds")
+    if isinstance(timeout, bool) or not isinstance(timeout, (int, float)) or timeout <= 0:
+        raise ValueError("execution.npu.device_lock.timeout_seconds must be positive")
+
+    verification = _require_mapping(execution, "verification")
+    for key in (
+        "all_cases_required",
+        "benchmark_requires_precision_pass",
+        "triton_static_precheck",
+        "forbid_host_fallback",
+    ):
+        if verification.get(key) is not True:
+            raise ValueError(f"execution.verification.{key} must be true")
+    static_checker = verification.get("static_checker")
+    if not isinstance(static_checker, str) or not static_checker.strip():
+        raise ValueError("execution.verification.static_checker must be a non-empty path")
+    if not resolve_path(static_checker).is_file():
+        raise ValueError(f"execution.verification.static_checker does not exist: {static_checker}")
+    metrics = _require_mapping(verification, "metrics")
+    if metrics.get("mean_relative_error") != "MERE":
+        raise ValueError("execution.verification.metrics.mean_relative_error must be MERE")
+    if metrics.get("max_relative_error") != "MARE":
+        raise ValueError("execution.verification.metrics.max_relative_error must be MARE")
+    epsilon = metrics.get("denominator_epsilon")
+    if isinstance(epsilon, bool) or not isinstance(epsilon, (int, float)) or epsilon <= 0:
+        raise ValueError("execution.verification.metrics.denominator_epsilon must be positive")
+    for key in ("special_values", "shape_check"):
+        if metrics.get(key) is not True:
+            raise ValueError(f"execution.verification.metrics.{key} must be true")
+
+    optimization = _require_mapping(execution, "optimization")
+    if optimization.get("one_lever_per_trial") is not True:
+        raise ValueError("execution.optimization.one_lever_per_trial must be true")
+    if optimization.get("split_after_generic_pass") is not True:
+        raise ValueError("execution.optimization.split_after_generic_pass must be true")
+    speedup = optimization.get("keep_if_speedup_at_least")
+    if isinstance(speedup, bool) or not isinstance(speedup, (int, float)) or speedup < 1.0:
+        raise ValueError("execution.optimization.keep_if_speedup_at_least must be at least 1.0")
+    levers = optimization.get("ordered_levers")
+    if not isinstance(levers, list) or not levers or len(set(levers)) != len(levers):
+        raise ValueError("execution.optimization.ordered_levers must be a non-empty unique list")
+
+    control_plane = _require_mapping(execution, "control_plane")
+    if (
+        not isinstance(control_plane.get("state_file"), str)
+        or not control_plane["state_file"].strip()
+    ):
+        raise ValueError("execution.control_plane.state_file must be a non-empty path")
+    for key in (
+        "eval_timeout_seconds",
+        "smoke_test_timeout_seconds",
+        "consecutive_failure_threshold",
+        "diagnose_max_attempts",
+        "transient_retries",
+        "cooldown_seconds",
+        "heartbeat_fresh_seconds",
+    ):
+        value = control_plane.get(key)
+        if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+            raise ValueError(f"execution.control_plane.{key} must be a non-negative integer")
+    if (
+        control_plane["eval_timeout_seconds"] == 0
+        or control_plane["smoke_test_timeout_seconds"] == 0
+    ):
+        raise ValueError("execution.control_plane evaluation timeouts must be positive")
+    if control_plane["consecutive_failure_threshold"] == 0:
+        raise ValueError("execution.control_plane.consecutive_failure_threshold must be positive")
+
+
 def _validate_local_skill(skill: dict[str, Any]) -> None:
     skill_id = skill.get("id")
     if not isinstance(skill_id, str) or not skill_id:
@@ -126,6 +230,7 @@ def load_workflow_config(path: str | Path = DEFAULT_WORKFLOW_CONFIG) -> dict[str
         raise ValueError("one_operator_per_cycle must be true")
     if not isinstance(execution.get("frozen_inputs"), list) or not execution["frozen_inputs"]:
         raise ValueError("execution.frozen_inputs must be non-empty")
+    _validate_execution_policy(execution)
 
     providers = _require_mapping(payload, "external_skill_providers")
     for name in ("cannbot", "forgekernel", "kda"):

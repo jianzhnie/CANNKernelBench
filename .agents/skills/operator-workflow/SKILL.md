@@ -18,6 +18,10 @@ remain authoritative.
 - Task contracts: `tasks/<level>/<operator>/`
 - Candidate evidence: `.artifacts/rsi/<operator>/<campaign>/`
 - Local Skill notices: `.agents/skills/THIRD_PARTY_NOTICES.md`
+- Triton-Ascend correctness: `.agents/skills/operator-workflow/references/triton-ascend-correctness.md`
+- AscendOpGenAgent adaptations: `.agents/skills/operator-workflow/references/ascend-opgen-borrowed-practices.md`
+- Triton AST gate: `.agents/skills/operator-workflow/scripts/validate_triton_impl.py`
+- NPU device lock: `.agents/skills/operator-workflow/scripts/npu_device_lock.py`
 
 Validate the registry before starting a cycle:
 
@@ -34,9 +38,6 @@ by Git.
 | Stage | Local Skill | Required output |
 | --- | --- | --- |
 | Environment | `ascendc-environment` | 910C environment evidence |
-| Contract | `task-contract` | validated task card |
-| Task review | `task-review` | workload, wiring, baseline, and gate review |
-| Design | `operator-design` | backend and tiling decision |
 | CPU and NPU precision | `precision` | contract and precision gates |
 | Candidate evolution | `candidate-evolution` | isolated manifest and state |
 | Performance | `performance` | benchmark and profile evidence |
@@ -58,6 +59,13 @@ Follow `execution_order` in `config/agent_workflow.yaml`:
 9. Evaluate promotion policy and preserve a decision artifact.
 10. Run backend, build, and archive delivery checks.
 11. Write a knowledge card from completed evidence.
+
+The trial budget and device policy are declarative. Read
+`execution.trial_loop`, `execution.npu`, `execution.verification`,
+`execution.optimization`, and `execution.control_plane` before starting
+benchmark or profile work. `run_npu_benchmark.py` holds the benchmark lock
+across validation and timing. External profiler commands must use
+`npu_device_lock.py` with `--kind profile`.
 
 ## Safety rules
 

@@ -290,6 +290,13 @@ def measure(
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--device", default="cpu")
+    parser.add_argument(
+        "--backend",
+        choices=["reference", "ascendc", "tilelang", "triton"],
+        default="reference",
+        help="backend package to benchmark",
+    )
+    parser.add_argument("--operator", help="benchmark one operator instead of all operators")
     parser.add_argument("--warmup", type=int, default=2)
     parser.add_argument("--iterations", type=int, default=10)
     parser.add_argument("--max-elements", type=int, default=50_000_000)
@@ -299,12 +306,24 @@ def main() -> None:
         default=["level1", "level2", "level3", "level4", "level5"],
     )
     arguments = parser.parse_args()
+    levels = arguments.levels
+    if arguments.operator:
+        from tools.workflow_config import operator_level
+
+        levels = [operator_level(arguments.operator)]
     device = torch.device(arguments.device)
     generator = torch.Generator(device="cpu").manual_seed(20261227)
-    package = importlib.import_module(PACKAGE_NAME)
-    for level_name in arguments.levels:
+    package_name = (
+        PACKAGE_NAME
+        if arguments.backend == "reference"
+        else f"{PACKAGE_NAME}.{arguments.backend}"
+    )
+    package = importlib.import_module(package_name)
+    for level_name in levels:
         level_dir = TASK_ROOT / level_name
         for task_dir in sorted(path for path in level_dir.iterdir() if path.is_dir()):
+            if arguments.operator and task_dir.name != arguments.operator:
+                continue
             try:
                 (inputs, attrs), elements = load_case(task_dir, device, generator)
                 if elements > arguments.max_elements:

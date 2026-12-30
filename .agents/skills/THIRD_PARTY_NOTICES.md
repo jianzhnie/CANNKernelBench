@@ -7,8 +7,8 @@ upstream repositories.
 | Local Skill family | Upstream source | Revision inspected | License |
 | --- | --- | --- | --- |
 | `candidate-evolution` | [ForgeKernel](https://github.com/OpenBMB/ForgeKernel) | `b2c8ae8510e02c28576808910a6b8827721ab7dc` | Apache License 2.0 |
-| `task-contract`, `task-review`, `performance`, `delivery` | [Kernel Design Agents](https://github.com/NVlabs/kda) | `0fdb470214e5ffe2e299f7b915c5a637dbbbd1ce` | Apache License 2.0 |
-| `ascendc-environment`, `operator-design`, `precision`, `knowledge` | [CANNBot Skills](https://gitcode.com/cann/cannbot-skills) | `9adcfea34c938203c4aad91b3ce89e4c346344f6` | CANN Open Software License v2.0 |
+| `performance`, `delivery` | [Kernel Design Agents](https://github.com/NVlabs/kda) | `0fdb470214e5ffe2e299f7b915c5a637dbbbd1ce` | Apache License 2.0 |
+| `ascendc-environment`, `precision`, `knowledge` | [CANNBot Skills](https://gitcode.com/cann/cannbot-skills) | `9adcfea34c938203c4aad91b3ce89e4c346344f6` | CANN Open Software License v2.0 |
 
 The corresponding license texts are retained in `third_party/<source>/LICENSE`.
 CANNBot-derived material is restricted to development for Huawei AI Processors

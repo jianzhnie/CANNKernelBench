@@ -36,13 +36,18 @@ def run_review(card: Path, *extra: str) -> subprocess.CompletedProcess[str]:
 
 
 def test_task_review_accepts_a_generated_card(tmp_path: Path) -> None:
-    result = run_review(write_card(tmp_path, "exp"))
+    card_path = write_card(tmp_path, "exp")
+    card = yaml.safe_load(card_path.read_text(encoding="utf-8"))
+
+    result = run_review(card_path)
 
     assert result.returncode == 0, result.stderr
     payload = json.loads(result.stdout)
     assert payload["status"] == "pass"
     assert payload["workloads"]["count"] == 20
     assert payload["entrypoints"]["selected_backend"] == "triton"
+    assert "--backend triton" in card["validation"]["npu_command"]
+    assert "--operator exp" in card["validation"]["npu_command"]
 
 
 def test_task_review_accepts_nested_shapes_and_dtypes(tmp_path: Path) -> None:

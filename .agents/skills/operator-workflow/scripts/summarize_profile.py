@@ -201,6 +201,7 @@ def summarize(payload: dict[str, Any], hardware: dict[str, Any], strict: bool) -
             "target_hardware": payload.get("target_hardware"),
             "cann": payload.get("cann"),
         },
+        "execution": payload.get("execution", {}),
         "gates": {
             "compile_pass": payload.get("compile_pass") is True,
             "runtime_pass": payload.get("runtime_pass") is True,

@@ -7,6 +7,14 @@ soc: Ascend910C
 backend: ascendc
 parent_reference: <reference_candidate_or_baseline>
 commit: <git_commit>
+trial:
+  number: 0
+  max_trials: 10
+  strategy: <measured_lever>
+execution:
+  device: <npu:index>
+  lock_kind: benchmark
+  lock_timeout_seconds: 3600
 changed_paths:
   - kernel/ascendc/<operator>.py
 gates:

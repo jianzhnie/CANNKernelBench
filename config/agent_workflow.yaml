@@ -12,10 +12,63 @@ execution:
   branch_template: rsi/<operator>/<campaign>/<candidate>
   max_parallel_candidates: 8
   one_operator_per_cycle: true
+  trial_loop:
+    max_trials: 10
+    profile_after_trial: 1
+    final_rebenchmark: true
+    early_stop: false
+  npu:
+    devices:
+    - "npu:0"
+    - "npu:1"
+    - "npu:2"
+    - "npu:3"
+    device_lock:
+      enabled: true
+      root: .artifacts/rsi/device_locks
+      timeout_seconds: 3600
   frozen_inputs:
   - tasks
   - config/hardware_910c.yaml
   - config/agent_workflow.yaml
+  verification:
+    all_cases_required: true
+    benchmark_requires_precision_pass: true
+    triton_static_precheck: true
+    forbid_host_fallback: true
+    static_checker: .agents/skills/operator-workflow/scripts/validate_triton_impl.py
+    metrics:
+      mean_relative_error: MERE
+      max_relative_error: MARE
+      denominator_epsilon: 1.0e-7
+      special_values: true
+      shape_check: true
+  optimization:
+    one_lever_per_trial: true
+    keep_if_speedup_at_least: 1.0
+    split_after_generic_pass: true
+    ordered_levers:
+    - constexpr_parameters
+    - tiling
+    - core_partition
+    - discrete_memory
+    - scalar_to_vector
+    - avoid_scalar_lowering
+    - pass_merge
+    - dimension_merge
+    - invariant_hoisting
+    - load_reorder
+    - autotune
+    - redundant_boundary
+  control_plane:
+    state_file: .artifacts/rsi/<operator>/<campaign>/state.json
+    eval_timeout_seconds: 600
+    smoke_test_timeout_seconds: 30
+    consecutive_failure_threshold: 3
+    diagnose_max_attempts: 5
+    transient_retries: 2
+    cooldown_seconds: 5
+    heartbeat_fresh_seconds: 180
 external_skill_providers:
   cannbot:
     source: https://gitcode.com/cann/cannbot

@@ -23,6 +23,12 @@ changes.
    synchronization points, and dtype accumulation policy.
 5. List risks and measurable acceptance evidence before implementation.
 
+For Triton-Ascend, add a launch and correctness subsection to the decision.
+State the reduction coverage strategy, mask neutral values, accumulation dtype,
+stride assumptions, autotune key, safe fallback configuration, and boundary
+shapes. The design must identify which choices are validated by the Triton
+checklist at `operator-workflow/references/triton-ascend-correctness.md`.
+
 ## 910C constraints
 
 Use A2/A3 knowledge for 910C. Do not copy `arch35`, `dav-3510`, RegBase, or

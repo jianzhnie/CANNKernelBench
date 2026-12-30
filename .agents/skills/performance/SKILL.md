@@ -48,6 +48,13 @@ Use `run_npu_benchmark.py` for the repository benchmark and
 version, candidate commit, input case, warmup count, iteration count, and tool
 versions.
 
+Report latency and speedup per case. A campaign-level geometric mean is useful
+for comparison only when every included speedup is finite and strictly
+positive. Keep NaN, Inf, zero, negative, and missing values in an anomaly list
+and exclude them from the geometric mean. The per-case records remain the
+source of truth for diagnosing a regression. Reuse a baseline only after its
+precision result is present and all cases passed.
+
 ## Find overlap and the critical path
 
 Measure a movement or compute stage alone and beside its proposed overlap
@@ -94,3 +101,49 @@ The ladder is a diagnosis artifact, not a replacement for precision or package
 gates. A profile without the ladder, raw timing evidence, or hardware identity
 fails strict validation. A performance gain without precision, regression,
 ladder, and repeated-run evidence cannot be promoted.
+
+## Configured trial loop
+
+Read `execution.trial_loop` from `config/agent_workflow.yaml` before starting a
+tuning campaign. `max_trials` is the hard per-campaign trial budget.
+
+For every trial, use the same sequence:
+
+1. Validate the candidate against the task contract and NPU precision gate.
+2. Benchmark the candidate and its reference with the same inputs.
+3. Record the trial number, strategy, selected NPU, warmup, iterations, and raw
+   timing evidence.
+4. Run the profiler after `profile_after_trial` when the trial passed precision.
+5. Compare distributions and choose the next branch from measured evidence.
+
+When `final_rebenchmark` is enabled, run the selected candidate again without a
+cached baseline after finalization. The default `early_stop: false` means the
+campaign consumes the configured trial budget. An early stop is valid only when
+the workflow explicitly enables it and the candidate already passes all
+precision, stability, and no-regression gates.
+
+The ordered optimization policy in `execution.optimization` is a checklist.
+Load a lever's reference only after its hit condition is observed. Change one
+lever per trial, rerun the full precision gate, and retain the change only when
+the measured result meets the configured keep threshold without a regression.
+Kernel splitting is considered after the generic candidate has passed its
+contract and precision gates and profile evidence shows that a split is useful.
+
+## NPU device allocation and locking
+
+Select devices from `execution.npu.devices`. The allocator may choose `auto`,
+or a caller may request one listed device. Every benchmark and profile process
+must hold the same exclusive per-device lock. This prevents a profile from
+overlapping a benchmark and changing the timing distribution.
+
+Use the repository wrapper for an external profiler:
+
+```bash
+python3 .agents/skills/operator-workflow/scripts/npu_device_lock.py \
+  --device auto --kind profile -- msprof ...
+```
+
+The wrapper exports `CANNKB_NPU_DEVICE` and `ASCEND_DEVICE_ID`, and replaces a
+`{device}` token in the child command. A lock timeout is a failed measurement,
+not permission to run without serialization. Keep the selected device in the
+profile and candidate manifest.

@@ -17,6 +17,7 @@ from tools.benchmarks.benchmark_all import (
     tensor_from_case,
 )
 from tools.benchmarks.benchmark_backends import configure_triton_compiler
+from tools.workflow_config import operator_level
 
 
 def compare(actual: Any, expected: Any, path: str = "output") -> None:
@@ -96,20 +97,27 @@ def main() -> int:
         default="reference",
         help="backend module to validate against the official golden",
     )
+    parser.add_argument("--operator", help="validate one operator instead of all operators")
+    parser.add_argument("--device", default="npu:0")
     args = parser.parse_args()
     configure_triton_compiler()
-    device = torch.device("npu:0")
+    device = torch.device(args.device)
     torch.npu.set_device(device)
     root = Path(__file__).parents[2] / "tasks"
+    levels = args.levels
+    if args.operator:
+        levels = [operator_level(args.operator)]
     package_name = "kernel" if args.backend == "reference" else f"kernel.{args.backend}"
     package = importlib.import_module(package_name)
     supported = set(getattr(package, "SUPPORTED_OPERATORS", ()))
     generator = torch.Generator(device="cpu").manual_seed(20261227)
     totals = {"pass": 0, "fail": 0, "skip": 0}
     failures = []
-    for level in args.levels:
+    for level in levels:
         for task_dir in sorted((root / level).iterdir()):
             if not task_dir.is_dir():
+                continue
+            if args.operator and task_dir.name != args.operator:
                 continue
             payload = __import__("yaml").safe_load((task_dir / "cases.yaml").read_text())
             name = task_dir.name

@@ -77,7 +77,8 @@ def task_card(
             ),
             "npu_command": (
                 "python3 .agents/skills/operator-workflow/scripts/"
-                "run_npu_benchmark.py --validate-first"
+                f"run_npu_benchmark.py --backend {route['primary']} "
+                f"--operator {operator} --validate-first"
             ),
             "package_command": "./build.sh",
         },
