@@ -422,19 +422,12 @@ def depthwise_conv_2d(x, weight, bias, kernelSize, stride, padding, dilation, gr
         raise ValueError("depthwise weight must have shape [C, Kh, Kw]")
     if int(groups) != x.shape[1] or weight.shape[0] != x.shape[1]:
         raise ValueError("depthwise groups and weight channels must match input channels")
-    # An explicit depthwise window reduction keeps the channel-local
-    # accumulation order stable across Ascend convolution kernels.
-    kh, kw = int(kernelSize[0]), int(kernelSize[1])
-    sh, sw = int(stride[0]), int(stride[1])
-    ph, pw = int(padding[0]), int(padding[1])
-    dh, dw = int(dilation[0]), int(dilation[1])
-    compute = _fp(x)
-    padded = F.pad(compute, (pw, pw, ph, ph))
-    windows = padded.unfold(2, (kh - 1) * dh + 1, sh).unfold(3, (kw - 1) * dw + 1, sw)
-    windows = windows[..., ::dh, ::dw]
-    result = (windows * _fp(weight)[None, :, None, None]).sum((-1, -2))
-    if bias is not None:
-        result = result + _fp(bias)[None, :, None, None]
+    w_work = _fp(weight).unsqueeze(1)
+    b_work = None if bias is None else _fp(bias)
+    result = F.conv2d(
+        _fp(x), w_work, b_work, stride=tuple(stride), padding=tuple(padding),
+        dilation=tuple(dilation), groups=int(groups),
+    )
     return result.to(x.dtype)
 
 
