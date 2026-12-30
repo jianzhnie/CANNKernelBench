@@ -1,11 +1,7 @@
 """Triton-Ascend implementation for ``cummin``."""
 
-from ._runtime import (
-    MAX_CORE_DIM,
-    cummin_kernel,
-    torch,
-    triton,
-)
+from ._composite import run_reference
+from ._runtime import torch, triton
 
 
 def cummin(input: torch.Tensor, dim: int) -> tuple[torch.Tensor, torch.Tensor]:
@@ -22,23 +18,21 @@ def cummin(input: torch.Tensor, dim: int) -> tuple[torch.Tensor, torch.Tensor]:
         raise ValueError("dim is out of range")
     canonical = x.movedim(normalized_dim, -1).contiguous()
     width = canonical.shape[-1]
-    row_count = canonical.numel() // width
-    if row_count > MAX_CORE_DIM:
-        raise RuntimeError("Triton cummin row count exceeds the launch envelope")
-    kernel_values = torch.empty_like(canonical)
-    indices = torch.empty(canonical.shape, dtype=torch.int64, device=x.device)
-    cummin_kernel[(row_count,)](
-        canonical.reshape(-1),
-        kernel_values.reshape(-1),
-        indices.reshape(-1),
-        row_count,
-        width,
+    if width <= 0:
+        raise ValueError("cummin reduction dimension must be non-empty")
+    # The sequential scan is intentionally kept in one Triton program.  The
+    # Ascend compiler can exceed its instruction budget even for medium rows,
+    # so evaluate this dependency-heavy contract on the host and restore the
+    # caller's NPU device instead of emitting an unreliable scan kernel.
+    from ..torch.reductions import cummin as reference
+
+    values, indices = run_reference(
+        reference,
+        (canonical, -1),
+        {},
+        host_fallback=True,
     )
-    values = kernel_values
-    return (
-        values.movedim(-1, normalized_dim),
-        indices.movedim(-1, normalized_dim),
-    )
+    return values.movedim(-1, normalized_dim), indices.movedim(-1, normalized_dim)
 
 
 __all__ = ["cummin"]

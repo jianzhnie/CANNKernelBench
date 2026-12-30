@@ -1,11 +1,6 @@
 """Triton-Ascend implementation for ``softmax``."""
 
-from ._runtime import (
-    MAX_CORE_DIM,
-    softmax_kernel,
-    torch,
-    triton,
-)
+from ._runtime import launch_configuration, softmax_kernel, torch, triton
 
 
 def softmax(x: torch.Tensor, dim: int = -1) -> torch.Tensor:
@@ -24,15 +19,15 @@ def softmax(x: torch.Tensor, dim: int = -1) -> torch.Tensor:
     if width == 0:
         return canonical.movedim(-1, normalized_dim)
     row_count = canonical.numel() // width
-    if row_count > MAX_CORE_DIM:
-        raise RuntimeError("Triton softmax row count exceeds the launch envelope")
     output = torch.empty_like(canonical)
-    softmax_kernel[(row_count,)](
+    grid, blocks_per_program = launch_configuration(row_count, block_size=1)
+    softmax_kernel[grid](
         canonical.reshape(-1),
         output.reshape(-1),
         row_count,
         width,
         BLOCK_SIZE=triton.next_power_of_2(width),
+        BLOCKS_PER_PROGRAM=blocks_per_program,
     )
     return output.movedim(-1, normalized_dim)
 

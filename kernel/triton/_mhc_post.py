@@ -53,8 +53,14 @@ if triton is not None:
         source_stream = row % streams
         sequence = (row // streams) % sequence_length
         outer = row // (sequence_length * streams)
-        dy_base = ((outer * sequence_length + sequence) * streams + source_stream) * width
-        x_base = ((outer * sequence_length + sequence) * streams + stream) * width
+        # ``grad_h_res[k, i] = sum_j x[k, j] * dy[i, j]``.  ``stream`` is
+        # the second output index (``i``) while ``source_stream`` is the
+        # first output index (``k``) in the flattened ``[S, n, n]`` result.
+        # The previous implementation used the two indices in reverse,
+        # producing transposed products whenever ``x`` and ``grad_output``
+        # differed across streams.
+        dy_base = ((outer * sequence_length + sequence) * streams + stream) * width
+        x_base = ((outer * sequence_length + sequence) * streams + source_stream) * width
         total = 0.0
         for column in tl.range(0, width):
             total += tl.load(x_ptr + x_base + column) * tl.load(dy_ptr + dy_base + column)

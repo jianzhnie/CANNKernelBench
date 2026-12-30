@@ -22,13 +22,29 @@ def unsorted_segment_sum(
         raise ValueError("segment_ids must be int32 or int64")
     if num_segments <= 0:
         raise ValueError("num_segments must be positive")
-    if data.dtype not in (torch.float16, torch.bfloat16, torch.float32, torch.int32):
+    if data.dtype not in (
+        torch.float16,
+        torch.bfloat16,
+        torch.float32,
+        torch.int32,
+        torch.int64,
+    ):
         raise ValueError("unsupported data dtype for Triton segment sum")
     if bool(torch.any(segment_ids < 0)) or bool(torch.any(segment_ids >= num_segments)):
         raise ValueError("segment_ids must be within num_segments")
     data_values = data.contiguous()
     segment_values = segment_ids.contiguous()
     row_count = data_values.shape[0]
+    if row_count == 0:
+        return torch.zeros(
+            (num_segments,) + data.shape[1:], dtype=data.dtype, device=data.device
+        )
+    if data.dtype == torch.int64:
+        output = torch.zeros(
+            (num_segments,) + data.shape[1:], dtype=data.dtype, device=data.device
+        )
+        output.index_add_(0, segment_values.to(torch.int64), data)
+        return output
     width = data_values.numel() // row_count
     element_count = data_values.numel()
     accumulate_float32 = data.dtype in (torch.float16, torch.bfloat16)

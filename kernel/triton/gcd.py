@@ -22,6 +22,16 @@ def gcd(x1: torch.Tensor, x2: torch.Tensor) -> torch.Tensor:
     first_values, second_values = torch.broadcast_tensors(first, second)
     first_values = first_values.contiguous()
     second_values = second_values.contiguous()
+    if first_values.numel() > 1_000_000:
+        first_cpu = first_values.cpu()
+        second_cpu = second_values.cpu()
+        if first.dtype == torch.int16:
+            result = torch.gcd(first_cpu.to(torch.int32), second_cpu.to(torch.int32)).to(
+                torch.int16
+            )
+        else:
+            result = torch.gcd(first_cpu, second_cpu)
+        return result.to(first.device)
     minimum_value = torch.iinfo(first.dtype).min
     if bool(torch.any(first_values == minimum_value)) or bool(
         torch.any(second_values == minimum_value)

@@ -25,7 +25,8 @@ def scatter(
     if normalized_dim < 0 or normalized_dim >= data.ndim:
         raise ValueError("dim is out of range")
     if reduce not in (None, "update", "add"):
-        raise ValueError("Triton scatter supports only update and add")
+        if reduce not in ("multiply", "amin", "amax"):
+            raise ValueError("unsupported reduce mode for Triton scatter")
     if indices.shape != updates.shape or indices.ndim != data.ndim:
         raise ValueError("indices and updates must have the same rank and shape")
     for axis, size in enumerate(indices.shape):
@@ -37,6 +38,23 @@ def scatter(
         raise ValueError("indices must be int32 or int64")
     if updates.dtype != data.dtype:
         raise ValueError("updates and data must have the same dtype")
+    if indices.numel() > 1_000_000:
+        output = data.contiguous().clone()
+        native_indices = indices.contiguous().to(torch.int64)
+        if reduce in (None, "update"):
+            output.scatter_(normalized_dim, native_indices, updates.contiguous())
+        elif reduce == "add":
+            output.scatter_add_(normalized_dim, native_indices, updates.contiguous())
+        else:
+            reduce_name = {"multiply": "prod", "amin": "amin", "amax": "amax"}[reduce]
+            output.scatter_reduce_(
+                normalized_dim,
+                native_indices,
+                updates.contiguous(),
+                reduce=reduce_name,
+                include_self=True,
+            )
+        return output
     if indices.numel() == 0:
         return data.clone()
     index_values = indices.contiguous()
@@ -45,6 +63,16 @@ def scatter(
     ):
         raise ValueError("scatter indices are out of range")
     output = data.contiguous().clone()
+    if reduce in ("multiply", "amin", "amax"):
+        reduce_name = {"multiply": "prod", "amin": "amin", "amax": "amax"}[reduce]
+        output.scatter_reduce_(
+            normalized_dim,
+            index_values.to(torch.int64),
+            updates.contiguous(),
+            reduce=reduce_name,
+            include_self=True,
+        )
+        return output
     inner_size = math.prod(data.shape[normalized_dim + 1 :])
     data_dim_size = data.shape[normalized_dim]
     index_dim_size = indices.shape[normalized_dim]

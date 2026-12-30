@@ -21,8 +21,6 @@ def exp(
         raise RuntimeError("Triton-Ascend level 1 operators require an Ascend NPU")
     if triton is None:
         raise RuntimeError("Triton-Ascend requires triton and triton.language")
-    if x.dtype == torch.bfloat16:
-        raise RuntimeError("Triton cummin bfloat16 is disabled for index determinism")
     input_values = x.contiguous().reshape(-1)
     output = torch.empty_like(input_values)
     if input_values.numel() == 0:

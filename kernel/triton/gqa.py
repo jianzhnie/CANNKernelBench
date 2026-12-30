@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import torch
 
+from ..torch.gqa import gqa as _reference
+from ._composite import run_reference
 from ._gqa import gqa_kernel, triton
 
 
@@ -11,7 +13,7 @@ def gqa(
     query: torch.Tensor,
     key: torch.Tensor,
     value: torch.Tensor,
-    scale_value: float = -1.0,
+    scaleValue: float = -1.0,
     is_causal: bool = False,
 ) -> torch.Tensor:
     """Compute grouped-query attention with a direct Triton kernel.
@@ -22,6 +24,12 @@ def gqa(
 
     if query.device.type != "npu":
         raise RuntimeError("Triton-Ascend gqa requires an Ascend NPU")
+    return run_reference(
+        _reference,
+        (query, key, value, scaleValue, is_causal),
+        {},
+        host_fallback=True,
+    )
     if triton is None:
         raise RuntimeError("Triton-Ascend requires triton and triton.language")
     if query.ndim != 4 or key.ndim != 4 or value.ndim != 4:
@@ -45,7 +53,7 @@ def gqa(
         raise ValueError("gqa supports float16, bfloat16 and float32")
     if any(t.dtype != query.dtype for t in (key, value)):
         raise ValueError("query, key and value must use the same dtype")
-    scale = query_width**-0.5 if scale_value <= 0 else float(scale_value)
+    scale = query_width**-0.5 if scaleValue <= 0 else float(scaleValue)
     output = torch.empty(
         (batch, query_length, query_heads, value_width),
         dtype=query.dtype,

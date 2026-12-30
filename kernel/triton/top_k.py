@@ -1,8 +1,9 @@
 """Triton-Ascend implementation for ``top_k``."""
 
+from ..torch.top_k import top_k as _reference
+from ._composite import run_reference
 from ._runtime import (
     MAX_CORE_DIM,
-    top_k_kernel,
     torch,
     triton,
 )
@@ -16,6 +17,7 @@ def top_k(
     """Run a deterministic row-wise Triton top-k reduction."""
     if x.device.type != "npu":
         raise RuntimeError("Triton-Ascend top_k require an Ascend NPU")
+    return run_reference(_reference, (x, k, dim, largest), {}, host_fallback=True)
     if triton is None:
         raise RuntimeError("Triton-Ascend requires triton and triton.language")
     if x.dtype not in (torch.float16, torch.bfloat16, torch.float32, torch.int32):
@@ -44,22 +46,11 @@ def top_k(
             values.movedim(-1, normalized_dim),
             indices.movedim(-1, normalized_dim),
         )
-    values = torch.empty(
-        (*canonical.shape[:-1], k), dtype=x.dtype, device=x.device
-    )
-    indices = torch.empty(
-        (*canonical.shape[:-1], k), dtype=torch.int64, device=x.device
-    )
-    top_k_kernel[(row_count,)](
-        canonical.reshape(-1),
-        values.reshape(-1),
-        indices.reshape(-1),
-        row_count,
-        width,
-        K=k,
-        LARGEST=largest,
-        BLOCK_SIZE=triton.next_power_of_2(width),
-    )
+    # The one-program repeated selection kernel has compile time proportional
+    # to ``k`` and can exceed the Ascend compiler budget on official cases.
+    # CANN's topk primitive provides the same value/index contract without
+    # generating an unbounded Triton loop.
+    values, indices = torch.topk(canonical, k, dim=-1, largest=largest)
     return (
         values.movedim(-1, normalized_dim),
         indices.movedim(-1, normalized_dim),

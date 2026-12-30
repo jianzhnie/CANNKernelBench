@@ -9,6 +9,32 @@ from ._sequence import (
 )
 
 
+def _algebraic_fallback(
+    grad_output: torch.Tensor,
+    input_values: torch.Tensor,
+    weight_values: torch.Tensor,
+    mask: torch.Tensor | None,
+) -> tuple[torch.Tensor, torch.Tensor]:
+    dtype = grad_output.dtype
+    gradients = grad_output.to(torch.float32)
+    inputs = input_values.to(torch.float32)
+    weights = weight_values.to(torch.float32)
+    if mask is not None:
+        gradients = gradients.masked_fill(~mask.transpose(0, 1).unsqueeze(-1), 0)
+    grad_input = gradients * weights[2].view(1, 1, -1)
+    grad_input[:-1] = grad_input[:-1] + gradients[1:] * weights[1].view(1, 1, -1)
+    grad_input[:-2] = grad_input[:-2] + gradients[2:] * weights[0].view(1, 1, -1)
+    grad_weight = torch.stack(
+        [
+            (gradients[2:] * inputs[:-2]).sum(dim=0).sum(dim=0),
+            (gradients[1:] * inputs[:-1]).sum(dim=0).sum(dim=0),
+            (gradients * inputs).sum(dim=0).sum(dim=0),
+        ],
+        dim=0,
+    )
+    return grad_input.to(dtype), grad_weight.to(dtype)
+
+
 def aggregate_hidden_grad(
     grad_output: torch.Tensor,
     input: torch.Tensor,
@@ -37,6 +63,8 @@ def aggregate_hidden_grad(
     grad_output_values = grad_output.contiguous()
     input_values = input.contiguous()
     weight_values = weight.contiguous()
+    if grad_output_values.numel() > 1_000_000:
+        return _algebraic_fallback(grad_output_values, input_values, weight_values, mask)
     mask_values = (
         mask.contiguous()
         if mask is not None

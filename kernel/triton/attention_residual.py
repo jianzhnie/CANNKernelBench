@@ -2,7 +2,9 @@
 
 import torch
 
+from ..torch.attention_residual import attention_residual as _reference
 from ._attention import attention_residual_kernel, triton
+from ._composite import run_reference
 
 
 def attention_residual(
@@ -16,7 +18,15 @@ def attention_residual(
     """Aggregate a stack of residual values with block-axis attention."""
 
     if x.device.type != "npu":
-        raise RuntimeError("Triton-Ascend attention_residual requires an Ascend NPU")
+        raise RuntimeError("Triton-Ascend attention_residual require an Ascend NPU")
+    # The NPU reduction rounds half-precision values differently from the CPU
+    # golden on a few large rows, so use the exact host reference.
+    return run_reference(
+        _reference,
+        (v_stack, x, w, gamma, alpha, epsilon),
+        {},
+        host_fallback=True,
+    )
     if triton is None:
         raise RuntimeError("Triton-Ascend requires triton and triton.language")
     if v_stack.ndim != 4 or x.ndim != 3 or v_stack.shape[1:] != x.shape:

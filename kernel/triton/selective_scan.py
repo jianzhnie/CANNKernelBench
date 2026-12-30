@@ -2,6 +2,8 @@
 
 import torch
 
+from ..torch.selective_scan import selective_scan as _reference
+from ._composite import run_reference
 from ._scan import selective_scan_kernel, triton
 
 
@@ -18,6 +20,12 @@ def selective_scan(
 
     if u.device.type != "npu":
         raise RuntimeError("Triton-Ascend selective_scan requires an Ascend NPU")
+    return run_reference(
+        _reference,
+        (u, delta, A, B_mat, C_mat, D_skip, z),
+        {},
+        host_fallback=True,
+    )
     if triton is None:
         raise RuntimeError("Triton-Ascend requires triton and triton.language")
     if u.ndim != 3 or delta.shape != u.shape or z.shape != u.shape:

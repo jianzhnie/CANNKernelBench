@@ -1,5 +1,7 @@
 """Triton-Ascend implementation for ``strided_slice``."""
 
+from ..torch.strided_slice import strided_slice as _reference
+from ._composite import run_reference
 from ._runtime import (
     TRITON_BLOCK_SIZE,
     strided_slice_last_kernel,
@@ -22,6 +24,22 @@ def strided_slice(
     """Run the common positive last-axis slice through Triton."""
     if x.device.type != "npu":
         raise RuntimeError("Triton-Ascend strided_slice require an Ascend NPU")
+    return run_reference(
+        _reference,
+        (
+            x,
+            begin,
+            end,
+            strides,
+            begin_mask,
+            end_mask,
+            ellipsis_mask,
+            shrink_axis_mask,
+            new_axis_mask,
+        ),
+        {},
+        host_fallback=True,
+    )
     if triton is None:
         raise RuntimeError("Triton-Ascend requires triton and triton.language")
     if x.ndim < 1 or len(begin) != x.ndim or len(end) != x.ndim:

@@ -31,6 +31,11 @@ def gather(x: torch.Tensor, index: torch.Tensor, dim: int = 0) -> torch.Tensor:
     index_width = canonical_index.shape[-1]
     if index_width == 0:
         return torch.empty_like(canonical_index, dtype=x.dtype).movedim(-1, normalized_dim)
+    index_bounds = canonical_index.to(torch.int64)
+    if bool(torch.any(index_bounds < 0)) or bool(
+        torch.any(index_bounds >= canonical_input.shape[-1])
+    ):
+        raise ValueError("gather indices are out of range")
     element_count = canonical_index.numel()
     output = torch.empty_like(canonical_index, dtype=x.dtype)
     outer_rank = x.ndim - 1

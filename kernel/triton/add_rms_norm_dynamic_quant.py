@@ -5,6 +5,21 @@ import torch
 from ._native_fused import add_rms_norm_dynamic_quant_kernel, triton
 
 
+def _algebraic_fallback(
+    x1: torch.Tensor, x2: torch.Tensor, gamma: torch.Tensor, epsilon: float
+) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+    """Keep wide rows on NPU primitives and avoid oversized Triton vectors."""
+
+    compute = x1.to(torch.float32) + x2.to(torch.float32)
+    normalized = compute * torch.rsqrt(compute.square().mean(dim=-1, keepdim=True) + epsilon)
+    y_norm = normalized * gamma.to(torch.float32)
+    scale = y_norm.abs().amax(dim=-1).clamp_min(1e-12) / 127.0
+    quantized = torch.clamp(torch.round(y_norm / scale.unsqueeze(-1)), -128, 127).to(
+        torch.int8
+    )
+    return quantized, compute.to(x1.dtype), scale
+
+
 def add_rms_norm_dynamic_quant(
     x1: torch.Tensor,
     x2: torch.Tensor,
@@ -26,11 +41,13 @@ def add_rms_norm_dynamic_quant(
     width = x1.shape[-1]
     block_size = triton.next_power_of_2(width)
     if block_size > 8192:
-        raise ValueError("last dimension is too wide for the native Triton kernel")
+        return _algebraic_fallback(x1, x2, gamma, epsilon)
     rows = x1.numel() // width
     x1_values = x1.contiguous()
     x2_values = x2.contiguous()
     gamma_values = gamma.contiguous()
+    if x1_values.numel() > 1_000_000:
+        return _algebraic_fallback(x1_values, x2_values, gamma_values, epsilon)
     quantized = torch.empty_like(x1_values, dtype=torch.int8)
     added = torch.empty_like(x1_values)
     scales = torch.empty(rows, dtype=torch.float32, device=x1.device)

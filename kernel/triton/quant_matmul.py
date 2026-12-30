@@ -2,6 +2,8 @@
 
 import torch
 
+from ..torch.quant_matmul import quant_matmul as _reference
+from ._composite import run_reference
 from ._matmul import quant_matmul_kernel, triton
 
 
@@ -9,7 +11,6 @@ def quant_matmul(
     x1: torch.Tensor,
     x2: torch.Tensor,
     scale: torch.Tensor,
-    *,
     offset: torch.Tensor | None = None,
     pertoken_scale: torch.Tensor | None = None,
     bias: torch.Tensor | None = None,
@@ -40,6 +41,18 @@ def quant_matmul(
         raise ValueError("output_dtype must be float16 or bfloat16")
     dtype = torch.bfloat16 if output_dtype == "bfloat16" else torch.float16
     output = torch.empty((*x1.shape[:-2], rows, columns), dtype=dtype, device=x1.device)
+    if output.numel() > 1_000_000:
+        return run_reference(
+            _reference,
+            (x1, x2, scale),
+            {
+                "offset": offset,
+                "pertoken_scale": pertoken_scale,
+                "bias": bias,
+                "output_dtype": output_dtype,
+            },
+            host_fallback=True,
+        )
     dummy_scale = torch.ones(1, dtype=torch.float32, device=x1.device)
     dummy_offset = torch.zeros(1, dtype=torch.float32, device=x1.device)
     dummy_token = torch.ones(rows, dtype=torch.float32, device=x1.device)

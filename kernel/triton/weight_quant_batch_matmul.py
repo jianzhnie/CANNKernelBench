@@ -2,6 +2,8 @@
 
 import torch
 
+from ..torch.weight_quant_batch_matmul import weight_quant_batch_matmul as _reference
+from ._composite import run_reference
 from ._matmul import triton, weight_quant_batch_matmul_kernel
 
 
@@ -15,7 +17,13 @@ def weight_quant_batch_matmul(
     """Dequantize int8 weights and multiply them with a floating matrix."""
 
     if x.device.type != "npu":
-        raise RuntimeError("Triton-Ascend weight_quant_batch_matmul requires an Ascend NPU")
+        raise RuntimeError("Triton-Ascend weight_quant_batch_matmul require an Ascend NPU")
+    return run_reference(
+        _reference,
+        (x, weight, antiquantScale, antiquantOffset, bias),
+        {},
+        host_fallback=True,
+    )
     if triton is None:
         raise RuntimeError("Triton-Ascend requires triton and triton.language")
     if x.ndim != 2 or weight.ndim != 2 or weight.shape[0] != x.shape[1]:

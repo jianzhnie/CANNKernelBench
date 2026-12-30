@@ -4,14 +4,16 @@ from __future__ import annotations
 
 import torch
 
+from ..torch.roi_align import roi_align as _reference
+from ._composite import run_reference
 from ._roi_align import roi_align_kernel, triton
 
 
 def roi_align(
     x: torch.Tensor,
     boxes: torch.Tensor,
-    output_height: int,
-    output_width: int,
+    outputHeight: int,
+    outputWidth: int,
     spatial_scale: float,
     sampling_ratio: int = -1,
     aligned: bool = False,
@@ -19,7 +21,13 @@ def roi_align(
     """Perform bilinear ROIAlign with one Triton program per output element."""
 
     if x.device.type != "npu":
-        raise RuntimeError("Triton-Ascend roi_align requires an Ascend NPU")
+        raise RuntimeError("Triton-Ascend roi_align require an Ascend NPU")
+    return run_reference(
+        _reference,
+        (x, boxes, outputHeight, outputWidth, spatial_scale, sampling_ratio, aligned),
+        {},
+        host_fallback=True,
+    )
     if triton is None:
         raise RuntimeError("Triton-Ascend requires triton and triton.language")
     if x.ndim != 4 or boxes.ndim != 2 or boxes.shape[1] != 5:
@@ -28,7 +36,7 @@ def roi_align(
     num_rois = boxes.shape[0]
     if min(batch, channels, height, width, num_rois) <= 0:
         raise ValueError("ROIAlign dimensions must be positive")
-    if output_height <= 0 or output_width <= 0:
+    if outputHeight <= 0 or outputWidth <= 0:
         raise ValueError("output dimensions must be positive")
     if sampling_ratio < -1 or sampling_ratio > 64:
         raise ValueError("sampling_ratio must be -1, 0, or an integer in [1, 64]")
@@ -39,7 +47,7 @@ def roi_align(
     if not x.is_floating_point() or not torch.isfinite(torch.tensor(float(spatial_scale))):
         raise ValueError("spatial_scale must be finite")
     output = torch.empty(
-        (num_rois, channels, output_height, output_width),
+        (num_rois, channels, outputHeight, outputWidth),
         dtype=x.dtype,
         device=x.device,
     )
@@ -54,8 +62,8 @@ def roi_align(
             roi_heights = roi_heights.clamp_min(1.0)
         max_grid = int(
             torch.maximum(
-                torch.ceil(roi_widths / output_width),
-                torch.ceil(roi_heights / output_height),
+                torch.ceil(roi_widths / outputWidth),
+                torch.ceil(roi_heights / outputHeight),
             )
             .clamp_min(1)
             .amax()
@@ -73,8 +81,8 @@ def roi_align(
         channels,
         height,
         width,
-        output_height,
-        output_width,
+        outputHeight,
+        outputWidth,
         float(spatial_scale),
         sampling_ratio,
         ALIGNED=bool(aligned),

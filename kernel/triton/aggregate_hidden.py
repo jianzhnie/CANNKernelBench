@@ -8,6 +8,21 @@ from ._runtime import (
 )
 
 
+def _algebraic_fallback(
+    values: torch.Tensor, weights: torch.Tensor, mask: torch.Tensor | None
+) -> torch.Tensor:
+    compute = values.to(torch.float32)
+    kernel = weights.to(torch.float32)
+    output = compute * kernel[-1].view(1, 1, -1)
+    for offset in range(1, kernel.shape[0]):
+        output[offset:] = output[offset:] + compute[:-offset] * kernel[-1 - offset].view(
+            1, 1, -1
+        )
+    if mask is not None:
+        output = output.masked_fill(~mask.transpose(0, 1).unsqueeze(-1), 0)
+    return output.to(values.dtype)
+
+
 def aggregate_hidden(
     input: torch.Tensor, weight: torch.Tensor, mask: torch.Tensor | None = None
 ) -> torch.Tensor:
@@ -31,6 +46,8 @@ def aggregate_hidden(
         raise ValueError("mask must have shape [B,S]")
     values = x.contiguous()
     weights = weight.contiguous()
+    if values.numel() > 1_000_000:
+        return _algebraic_fallback(values, weights, mask)
     output = torch.empty_like(values)
     elements = values.numel()
     aggregate_hidden_kernel[(triton.cdiv(elements, TRITON_BLOCK_SIZE),)](

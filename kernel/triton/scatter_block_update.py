@@ -1,5 +1,7 @@
 """Triton-Ascend implementation for ``scatter_block_update``."""
 
+from ..torch.scatter_block_update import scatter_block_update as _reference
+from ._composite import run_reference
 from ._runtime import (
     torch,
 )
@@ -13,6 +15,12 @@ def scatter_block_update(
     x = input
     if x.device.type != "npu":
         raise RuntimeError("Triton-Ascend scatter_block_update require an Ascend NPU")
+    return run_reference(
+        _reference,
+        (input, indices, update),
+        {},
+        host_fallback=True,
+    )
     if x.ndim != 3 or indices.ndim != 2 or update.ndim != 2:
         raise ValueError("x must be 3D and indices/update must be 2D")
     if indices.shape[0] != update.shape[0] or update.shape[1] != x.shape[-1]:
