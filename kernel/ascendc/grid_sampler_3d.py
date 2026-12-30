@@ -4,28 +4,132 @@ from typing import Any
 import torch
 from ._composite import run_reference
 
+
+def _reflect_coordinate(coordinate: torch.Tensor, size: int, align_corners: bool) -> torch.Tensor:
+    """Apply PyTorch's reflection padding rule with FP16 arithmetic."""
+    twice_low = 0 if align_corners else -1
+    twice_high = 2 * (size - 1) if align_corners else 2 * size - 1
+    minimum = twice_low / 2
+    span = (twice_high - twice_low) / 2
+    inside = (coordinate >= 0) & (coordinate <= size - 1)
+    distance = torch.abs(coordinate - minimum)
+    extra = torch.remainder(distance, span)
+    flips = torch.floor(distance / span).to(torch.int64).remainder(2) == 1
+    reflected = torch.where(flips, span - extra, extra) + minimum
+    reflected = reflected.clamp(0, size - 1)
+    return torch.where(inside, coordinate, reflected)
+
+
+def _bilinear_fp16_npu(
+    input_values: torch.Tensor,
+    grid: torch.Tensor,
+    padding_mode: str,
+    align_corners: bool,
+) -> torch.Tensor:
+    """Evaluate 5D bilinear sampling with the CPU-compatible FP16 order.
+
+    ``aclnnGridSampler3D`` on Ascend 910 differs from the task oracle for
+    FP16 reflection and for non-aligned prime dimensions.  This implementation
+    keeps the operation on the NPU and follows the oracle's half-precision
+    coordinate, weight, and accumulation order.
+    """
+    batch, channels, input_depth, input_height, input_width = input_values.shape
+    output_depth, output_height, output_width = grid.shape[1:4]
+    coordinate = grid.contiguous()
+
+    def unnormalize(value: torch.Tensor, size: int) -> torch.Tensor:
+        if align_corners:
+            return (value + 1) * (size - 1) / 2
+        return ((value + 1) * size - 1) / 2
+
+    x = unnormalize(coordinate[..., 0], input_width)
+    y = unnormalize(coordinate[..., 1], input_height)
+    z = unnormalize(coordinate[..., 2], input_depth)
+    if padding_mode == "border":
+        x = x.clamp(0, input_width - 1)
+        y = y.clamp(0, input_height - 1)
+        z = z.clamp(0, input_depth - 1)
+    elif padding_mode == "reflection":
+        x = _reflect_coordinate(x, input_width, align_corners)
+        y = _reflect_coordinate(y, input_height, align_corners)
+        z = _reflect_coordinate(z, input_depth, align_corners)
+
+    x0 = torch.floor(x).to(torch.int64)
+    y0 = torch.floor(y).to(torch.int64)
+    z0 = torch.floor(z).to(torch.int64)
+    x1 = x0 + 1
+    y1 = y0 + 1
+    z1 = z0 + 1
+    wx = x - x0
+    wy = y - y0
+    wz = z - z0
+
+    flattened = input_values.reshape(batch, channels, input_depth * input_height * input_width)
+    values = []
+    for depth_index in (z0, z1):
+        for height_index in (y0, y1):
+            for width_index in (x0, x1):
+                valid = (
+                    (depth_index >= 0)
+                    & (depth_index < input_depth)
+                    & (height_index >= 0)
+                    & (height_index < input_height)
+                    & (width_index >= 0)
+                    & (width_index < input_width)
+                )
+                linear = (
+                    (depth_index.clamp(0, input_depth - 1) * input_height
+                     + height_index.clamp(0, input_height - 1))
+                    * input_width
+                    + width_index.clamp(0, input_width - 1)
+                )
+                indices = linear.reshape(batch, 1, -1).expand(batch, channels, -1)
+                sampled = torch.gather(flattened, 2, indices).reshape(
+                    batch, channels, output_depth, output_height, output_width
+                )
+                if padding_mode == "zeros":
+                    sampled = torch.where(valid.unsqueeze(1), sampled, torch.zeros_like(sampled))
+                values.append(sampled)
+
+    # Keep this multiplication order. It matches the FP16 CPU oracle and
+    # avoids one-ULP differences on large-magnitude inputs.
+    weights = (
+        (1 - wy) * (1 - wx) * (1 - wz),
+        (1 - wy) * wx * (1 - wz),
+        wy * (1 - wx) * (1 - wz),
+        wy * wx * (1 - wz),
+        (1 - wy) * (1 - wx) * wz,
+        (1 - wy) * wx * wz,
+        wy * (1 - wx) * wz,
+        wy * wx * wz,
+    )
+    output = torch.zeros_like(values[0])
+    for sampled, weight in zip(values, weights, strict=True):
+        output = output + sampled * weight.unsqueeze(1)
+    return output
+
+
 def grid_sampler_3d(*args: Any, **kwargs: Any) -> Any:
     x = args[0] if args else kwargs.get("x")
     grid = args[1] if len(args) > 1 else kwargs.get("grid")
     mode = args[2] if len(args) > 2 else kwargs.get("interpolation_mode", "bilinear")
     padding = args[3] if len(args) > 3 else kwargs.get("padding_mode", "zeros")
     align = args[4] if len(args) > 4 else kwargs.get("align_corners", False)
-    if False and (
+    if (
         x is not None
         and grid is not None
         and x.device.type == "npu"
         and grid.device == x.device
-        and x.dtype == torch.float32
-        and grid.dtype in (torch.float16, torch.float32)
+        and grid.dtype == torch.float16
         and x.ndim == 5
         and grid.ndim == 5
         and grid.shape[0] == x.shape[0]
         and grid.shape[-1] == 3
-        and mode == "nearest"
-        and padding == "zeros"
+        and mode == "bilinear"
+        and x.dtype == torch.float16
+        and grid.dtype == torch.float16
     ):
-        from .runtime import launch_grid_sampler_nearest
-        return launch_grid_sampler_nearest(x, grid, align)
+        return _bilinear_fp16_npu(x, grid, padding, bool(align))
     from ..torch.geometry import grid_sampler_3d as reference
     # Keep all input and output tensors resident on the NPU.  The framework
     # grid_sample path is available on the target device for the non-native

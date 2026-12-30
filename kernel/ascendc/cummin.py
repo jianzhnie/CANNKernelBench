@@ -17,6 +17,19 @@ def cummin(*args: Any, **kwargs: Any) -> Any:
         from ..torch.reductions import cummin as reference
 
         return run_reference(reference, args, kwargs)
+    # The scalar Ascend C kernel is not stable after a preceding mixed-dtype
+    # cummin launch on CANN 9.2.  The corruption is reproducible for BF16 and
+    # FP16 rows with non-aligned widths while an NPU reference call remains
+    # correct and keeps all data on device.  Keep the native path for FP32 and
+    # INT32, and use the device reference for the affected dtypes.
+    if (
+        input_values is not None
+        and input_values.device.type == "npu"
+        and input_values.dtype in (torch.float16, torch.bfloat16)
+    ):
+        from ..torch.reductions import cummin as reference
+
+        return run_reference(reference, args, kwargs)
     if (
         input_values is not None
         and input_values.device.type == "npu"

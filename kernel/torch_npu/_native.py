@@ -382,23 +382,16 @@ def categorical_embedding_bag(indices, embedding_table, bias=None, mean_pool=Fal
 
 
 def conv_2d(x, filter, bias, strides, pads, dilations=(1, 1)):
+    symmetric = pads[0] == pads[1] and pads[2] == pads[3]
+    if symmetric:
+        padding = (int(pads[0]), int(pads[2]))
+    else:
+        x = F.pad(x, (int(pads[2]), int(pads[3]), int(pads[0]), int(pads[1])))
+        padding = 0
     work = _fp(x)
     weight = _fp(filter)
-    padded = F.pad(work, (int(pads[2]), int(pads[3]), int(pads[0]), int(pads[1])))
-    kh, kw = weight.shape[-2:]
-    dh, dw = int(dilations[0]), int(dilations[1])
-    sh, sw = int(strides[0]), int(strides[1])
-    windows = padded.unfold(2, (kh - 1) * dh + 1, sh).unfold(3, (kw - 1) * dw + 1, sw)
-    windows = windows[..., ::dh, ::dw]
-    batch, channels, out_h, out_w = windows.shape[:4]
-    columns = windows.permute(0, 1, 4, 5, 2, 3).reshape(
-        batch, channels * kh * kw, out_h * out_w
-    )
-    weight_matrix = weight.reshape(weight.shape[0], -1).unsqueeze(0).expand(batch, -1, -1)
-    result = torch.bmm(weight_matrix, columns).reshape(batch, weight.shape[0], out_h, out_w)
-    if bias is not None:
-        result = result + _fp(bias)[None, :, None, None]
-    return result.to(x.dtype)
+    bias_work = None if bias is None else _fp(bias)
+    return F.conv2d(work, weight, bias_work, tuple(strides), padding, tuple(dilations)).to(x.dtype)
 
 
 def conv_3d_backprop_filter(x, grad, strides, pads, dilations, groups=1, filter_size=None):
