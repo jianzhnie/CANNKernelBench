@@ -9,6 +9,8 @@ def gather(*args: Any, **kwargs: Any) -> Any:
     input_values = args[0] if args else kwargs.get("x", kwargs.get("input"))
     index_values = args[1] if len(args) > 1 else kwargs.get("index")
     dim = args[2] if len(args) > 2 else kwargs.get("dim", 0)
+    if input_values is None or input_values.device.type != "npu":
+        raise RuntimeError("Ascend C gather require an Ascend NPU")
     if not (
         input_values is not None
         and index_values is not None
