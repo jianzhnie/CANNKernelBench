@@ -87,6 +87,16 @@ def _validate_execution_policy(execution: dict[str, Any]) -> None:
         raise ValueError("execution.trial_loop.final_rebenchmark must be boolean")
     if not isinstance(trial_loop.get("early_stop"), bool):
         raise ValueError("execution.trial_loop.early_stop must be boolean")
+    for key in ("run_all_trials", "cpu_gate_before_device"):
+        if trial_loop.get(key) is not True:
+            raise ValueError(f"execution.trial_loop.{key} must be true")
+    for key in ("benchmark_tool", "profile_tool", "trial_artifact"):
+        value = trial_loop.get(key)
+        if not isinstance(value, str) or not value.strip():
+            raise ValueError(f"execution.trial_loop.{key} must be a non-empty path")
+    for key in ("benchmark_tool", "profile_tool"):
+        if not resolve_path(trial_loop[key]).is_file():
+            raise ValueError(f"execution.trial_loop.{key} does not exist: {trial_loop[key]}")
     trial_pricing = _require_mapping(trial_loop, "lever_pricing")
     if trial_pricing.get("enabled") is not True:
         raise ValueError("execution.trial_loop.lever_pricing.enabled must be true")
@@ -132,6 +142,7 @@ def _validate_execution_policy(execution: dict[str, Any]) -> None:
         "all_cases_required",
         "benchmark_requires_precision_pass",
         "triton_static_precheck",
+        "triton_contract_precheck",
         "forbid_host_fallback",
     ):
         if verification.get(key) is not True:

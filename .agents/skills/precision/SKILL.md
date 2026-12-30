@@ -47,7 +47,7 @@ python3 .agents/skills/operator-workflow/scripts/run_npu_benchmark.py \
 
 For a standalone static check, use
 `.agents/skills/operator-workflow/scripts/validate_triton_impl.py` with
-`--module`, `--operator`, `--json`, and `--strict`. The checker follows local
+`--module`, `--operator`, `--json`, `--strict`, and `--strict-contract`. The checker follows local
 relative imports so kernels declared in `_runtime.py` are included. Explicit
 reference-adapter routes are reported as `classification=reference_adapter` and
 do not claim native Triton coverage. A module that launches a Triton kernel and

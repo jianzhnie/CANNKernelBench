@@ -296,6 +296,91 @@ def _torch_violations(
     return violations, host_fallbacks
 
 
+def _contract_checks(
+    sources: Iterable[SourceUnit],
+    reachable: Iterable[tuple[SourceUnit, ast.FunctionDef | ast.AsyncFunctionDef]],
+) -> dict[str, Any]:
+    """Check portable Triton correctness conventions without importing Triton."""
+
+    units = list(sources)
+    reachable_functions = [function for _, function in reachable]
+    all_functions = [
+        node
+        for unit in units
+        for node in ast.walk(unit.tree)
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+    ]
+    calls = [node for function in all_functions for node in ast.walk(function)]
+    has_contiguous = any(
+        isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Attribute)
+        and node.func.attr in {"contiguous", "stride"}
+        for node in calls
+    )
+    reductions = [
+        node
+        for node in calls
+        if isinstance(node, ast.Call) and _dotted_name(node.func) in {"tl.sum", "tl.max", "tl.min"}
+    ]
+    loads = [
+        node
+        for node in calls
+        if isinstance(node, ast.Call) and _dotted_name(node.func) == "tl.load"
+    ]
+    masked_loads = [node for node in loads if any(keyword.arg == "mask" for keyword in node.keywords)]
+    unsafe_masked_loads = [
+        node for node in masked_loads if not any(keyword.arg == "other" for keyword in node.keywords)
+    ]
+    fp32_cast = any(
+        isinstance(node, ast.Attribute) and node.attr == "float32"
+        for function in all_functions
+        for node in ast.walk(function)
+    )
+    autotune_nodes = [
+        node
+        for unit in units
+        for node in ast.walk(unit.tree)
+        if isinstance(node, ast.Call) and _dotted_name(node.func) in {"triton.autotune", "autotune"}
+    ]
+    bypass_nodes = [
+        node for unit in units for node in ast.walk(unit.tree)
+        if isinstance(node, (ast.Try, ast.Pass))
+    ]
+    disallowed_nn = []
+    high_level_torch = {
+        "matmul", "mm", "bmm", "einsum", "conv1d", "conv2d", "conv3d",
+        "gelu", "relu", "softmax", "layer_norm", "rms_norm", "scaled_dot_product_attention",
+    }
+    for function in reachable_functions:
+        for node in ast.walk(function):
+            if not isinstance(node, ast.Call):
+                continue
+            name = _dotted_name(node.func) or ""
+            if name.startswith("torch.nn.") and name.split(".")[-1] not in {"Module", "Parameter"}:
+                disallowed_nn.append({"line": node.lineno, "call": name})
+            if name.startswith("torch.") and name.split(".")[-1] in high_level_torch:
+                disallowed_nn.append({"line": node.lineno, "call": name})
+    missing_keys = [
+        node.lineno
+        for node in autotune_nodes
+        if not any(keyword.arg == "key" and isinstance(keyword.value, (ast.List, ast.Tuple))
+                   and keyword.value.elts for keyword in node.keywords)
+    ]
+    checks = {
+        "contiguous_or_explicit_stride": {"passed": has_contiguous},
+        "reduction_coverage": {"passed": bool(reductions) is False or has_contiguous},
+        "mask_safe_value": {"passed": not unsafe_masked_loads, "violations": [node.lineno for node in unsafe_masked_loads]},
+        "fp32_accumulation": {"passed": bool(reductions) is False or fp32_cast},
+        "autotune_key": {"passed": not missing_keys, "violations": missing_keys},
+        "no_bypass_constructs": {
+            "passed": not bypass_nodes,
+            "violations": [type(node).__name__ for node in bypass_nodes],
+        },
+        "no_high_level_torch": {"passed": not disallowed_nn, "violations": disallowed_nn},
+    }
+    return {"passed": all(item["passed"] for item in checks.values()), "checks": checks}
+
+
 def inspect_module(module_path: Path, operator: str, entry: str | None = None) -> dict[str, Any]:
     if not module_path.is_file():
         return {
@@ -343,6 +428,7 @@ def inspect_module(module_path: Path, operator: str, entry: str | None = None) -
     reachable = _reachable_functions(root, functions)
     called = _check_kernel_call(reachable, kernels)
     torch_violations, host_fallbacks = _torch_violations(reachable, torch_aliases)
+    contract = _contract_checks(sources, reachable)
     kernel_passed = bool(kernels)
     call_passed = bool(called)
     torch_passed = not torch_violations
@@ -435,6 +521,7 @@ def inspect_module(module_path: Path, operator: str, entry: str | None = None) -
                 "passed": not host_fallbacks,
                 "violations": host_fallbacks,
             },
+            "triton_contract": contract,
         },
         "warnings": {"host_fallback_calls": host_fallbacks},
     }
@@ -447,11 +534,16 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--entry", help="entry function, defaults to --operator")
     parser.add_argument("--json", action="store_true", help="emit machine-readable JSON")
     parser.add_argument("--strict", action="store_true", help="fail on any static regression")
+    parser.add_argument(
+        "--strict-contract", action="store_true", help="also enforce Triton correctness conventions"
+    )
     args = parser.parse_args(argv)
     result = inspect_module(args.module, args.operator, args.entry)
     print(json.dumps(result, ensure_ascii=False, indent=2))
     if result.get("status") == "error":
         return 2
+    if args.strict_contract and not result.get("checks", {}).get("triton_contract", {}).get("passed", False):
+        return 1
     if args.strict and not result.get("valid", False):
         return 1
     return 0

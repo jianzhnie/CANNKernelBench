@@ -17,6 +17,11 @@ execution:
     profile_after_trial: 1
     final_rebenchmark: true
     early_stop: false
+    run_all_trials: true
+    cpu_gate_before_device: true
+    benchmark_tool: .agents/skills/operator-workflow/scripts/run_npu_benchmark.py
+    profile_tool: .agents/skills/operator-workflow/scripts/summarize_profile.py
+    trial_artifact: .artifacts/rsi/<operator>/<campaign>/trials/<trial_id>.json
     lever_pricing:
       enabled: true
       max_trials: 10
@@ -45,6 +50,7 @@ execution:
     all_cases_required: true
     benchmark_requires_precision_pass: true
     triton_static_precheck: true
+    triton_contract_precheck: true
     forbid_host_fallback: true
     static_checker: .agents/skills/operator-workflow/scripts/validate_triton_impl.py
     metrics:

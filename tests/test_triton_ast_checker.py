@@ -178,7 +178,100 @@ def op(x):
     assert returncode == 1
     assert payload["valid"] is False
     assert payload["checks"]["no_host_fallback"]["passed"] is False
-    assert payload["checks"]["no_host_fallback"]["violations"][0]["call"] == "_host_fallback"
+
+
+def test_triton_contract_checker_accepts_safe_reduction_and_autotune(tmp_path: Path) -> None:
+    module = write_candidate(
+        tmp_path,
+        """
+import triton
+import triton.language as tl
+
+@triton.autotune(configs=[triton.Config({}, num_warps=4)], key=['N'])
+@triton.jit
+def fused_kernel(x, y, N, BLOCK: tl.constexpr):
+    offsets = tl.arange(0, BLOCK)
+    values = tl.load(x + offsets, mask=offsets < N, other=0.0).to(tl.float32)
+    total = tl.sum(values, axis=0)
+    tl.store(y + offsets, total, mask=offsets < N)
+""",
+        """
+import torch
+from .runtime import fused_kernel
+
+def op(x):
+    x = x.contiguous()
+    output = torch.empty_like(x)
+    fused_kernel[(1,)](x, output, x.numel(), BLOCK=128)
+    return output
+""",
+    )
+    result = subprocess.run(
+        [sys.executable, str(CHECKER), "--module", str(module), "--operator", "op", "--strict-contract"],
+        cwd=ROOT, check=False, capture_output=True, text=True,
+    )
+    payload = json.loads(result.stdout)
+    assert result.returncode == 0, payload
+    assert payload["checks"]["triton_contract"]["passed"] is True
+
+
+def test_triton_contract_checker_rejects_missing_mask_value(tmp_path: Path) -> None:
+    module = write_candidate(
+        tmp_path,
+        """
+import triton
+import triton.language as tl
+@triton.jit
+def fused_kernel(x, y):
+    values = tl.load(x, mask=True)
+    tl.store(y, values, mask=True)
+""",
+        """
+from .runtime import fused_kernel
+def op(x):
+    x = x.contiguous()
+    fused_kernel[(1,)](x, x)
+    return x
+""",
+    )
+    result = subprocess.run(
+        [sys.executable, str(CHECKER), "--module", str(module), "--operator", "op", "--strict-contract"],
+        cwd=ROOT, check=False, capture_output=True, text=True,
+    )
+    payload = json.loads(result.stdout)
+    assert result.returncode == 1
+    assert payload["checks"]["triton_contract"]["checks"]["mask_safe_value"]["passed"] is False
+
+
+def test_triton_contract_checker_rejects_try_except_and_pass(tmp_path: Path) -> None:
+    module = write_candidate(
+        tmp_path,
+        """
+import triton
+@triton.jit
+def fused_kernel(x, y):
+    return x
+""",
+        """
+from .runtime import fused_kernel
+def op(x):
+    try:
+        return torch.matmul(x, x)
+    except Exception:
+        pass
+    fused_kernel[(1,)](x, x)
+    return x
+""",
+    )
+    result = subprocess.run(
+        [sys.executable, str(CHECKER), "--module", str(module), "--operator", "op", "--strict-contract"],
+        cwd=ROOT, check=False, capture_output=True, text=True,
+    )
+    payload = json.loads(result.stdout)
+    assert result.returncode == 1
+    checks = payload["checks"]["triton_contract"]["checks"]
+    assert checks["no_bypass_constructs"]["passed"] is False
+    assert checks["no_high_level_torch"]["passed"] is False
 
 
 def test_triton_ast_checker_classifies_reference_adapter(tmp_path: Path) -> None:

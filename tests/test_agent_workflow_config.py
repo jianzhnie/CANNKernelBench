@@ -45,6 +45,10 @@ def test_910c_workflow_configuration_is_consistent() -> None:
     assert trial_loop["profile_after_trial"] == 1
     assert trial_loop["final_rebenchmark"] is True
     assert trial_loop["early_stop"] is False
+    assert trial_loop["run_all_trials"] is True
+    assert trial_loop["cpu_gate_before_device"] is True
+    assert trial_loop["benchmark_tool"].endswith("run_npu_benchmark.py")
+    assert trial_loop["profile_tool"].endswith("summarize_profile.py")
     trial_pricing = trial_loop["lever_pricing"]
     assert trial_pricing["enabled"] is True
     assert trial_pricing["require_single_device"] is True
@@ -55,6 +59,7 @@ def test_910c_workflow_configuration_is_consistent() -> None:
     assert verification["all_cases_required"] is True
     assert verification["benchmark_requires_precision_pass"] is True
     assert verification["forbid_host_fallback"] is True
+    assert verification["triton_contract_precheck"] is True
     assert verification["static_checker"].endswith("validate_triton_impl.py")
     assert verification["metrics"]["mean_relative_error"] == "MERE"
     assert verification["metrics"]["max_relative_error"] == "MARE"

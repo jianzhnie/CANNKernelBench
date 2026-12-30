@@ -75,6 +75,13 @@ Read `execution.trial_loop` from `config/agent_workflow.yaml` and record its
 candidate measurement, not a source edit. Use the configured sequence of
 precision, benchmark, profile, and evidence recording for every trial.
 
+The configured XPU-style loop is mandatory on NPU. Run the CPU contract before
+device work, use the configured benchmark and profile tools, write one trial
+artifact per trial, and consume the full `max_trials` budget. Do not replace a
+failed tool with an Agent-authored benchmark or profiler. A trial can stop only
+through the configured failure policy, while the campaign still records the
+remaining budget and terminal reason.
+
 Run all trials up to `max_trials` unless `early_stop` is explicitly enabled and
 the candidate has already passed precision, repeated-run stability, and
 no-regression checks. If `final_rebenchmark` is enabled, the promoted candidate
