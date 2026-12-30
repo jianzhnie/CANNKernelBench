@@ -8,6 +8,8 @@ def unsorted_segment_sum(*args: Any, **kwargs: Any) -> Any:
     data = args[0] if args else kwargs.get("data")
     segment_ids = args[1] if len(args) > 1 else kwargs.get("segment_ids")
     num_segments = args[2] if len(args) > 2 else kwargs.get("num_segments")
+    if data is None or data.device.type != "npu":
+        raise RuntimeError("Ascend C unsorted_segment_sum require an Ascend NPU")
     if not (
         data is not None
         and segment_ids is not None
