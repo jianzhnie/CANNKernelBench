@@ -9,7 +9,10 @@ from pathlib import Path
 import pytest
 
 from tools.packaging.build_submission_archive import create_backend_archive
-from tools.packaging.submit_platform import validate_archive
+from tools.packaging.submit_platform import (
+    validate_archive,
+    validate_operator_signatures,
+)
 
 
 def test_backend_archive_uses_cann_bench_platform_package(tmp_path: Path) -> None:
@@ -31,9 +34,27 @@ def test_backend_archive_uses_cann_bench_platform_package(tmp_path: Path) -> Non
 
     assert any(name.endswith("/cann_bench/__init__.py") for name in names)
     assert not any("/kernel/" in name for name in names)
+    assert not any(name.endswith("/pyproject.toml") for name in names)
+    assert not any("/cann_bench/ascendc/" in name for name in names)
+    assert not any("/cann_bench/tilelang/" in name for name in names)
     assert 'name="cann_bench"' in setup
     assert 'version="1.0.2+test"' in setup
     assert "cann_bench*.whl" in build
+
+
+def test_signature_preflight_accepts_keyword_only_schema_arguments(tmp_path: Path) -> None:
+    """Match the ``*`` marker and keyword-only parameters in proto schemas."""
+
+    archive_path = create_backend_archive(
+        tmp_path / "triton-quant-matmul.zip",
+        "triton",
+        "1.0.2+test",
+    )
+    validate_operator_signatures(
+        archive_path,
+        ["quant_matmul"],
+        Path(__file__).parents[1] / "tasks",
+    )
 
 
 def test_archive_validation_rejects_backslash_traversal(tmp_path: Path) -> None:

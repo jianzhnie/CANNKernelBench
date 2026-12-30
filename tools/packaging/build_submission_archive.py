@@ -40,7 +40,9 @@ def _write_archive(stage_root: Path, output_path: Path, archive_root: Path) -> P
 def _copy_submission_files(source_path: Path, stage_root: Path) -> None:
     """Copy the files that are valid inputs to a platform submission."""
 
-    for entry_name in ("setup.py", "build.sh", "pyproject.toml", "README.md"):
+    # The platform accepts the legacy setup.py build inputs.  pyproject.toml is
+    # rejected by the submission gateway as an undocumented source extension.
+    for entry_name in ("setup.py", "build.sh", "README.md"):
         source_entry = source_path / entry_name
         target_entry = stage_root / entry_name
         shutil.copy2(source_entry, target_entry)
@@ -71,15 +73,16 @@ def _normalize_submission_metadata(stage_root: Path) -> None:
     setup_path.write_text(setup_source, encoding="utf-8")
 
     pyproject_path = stage_root / "pyproject.toml"
-    pyproject_source = pyproject_path.read_text(encoding="utf-8")
-    pyproject_source = re.sub(
-        r'(^name\s*=\s*["\'])kernel(["\'])',
-        rf"\g<1>{SUBMISSION_PACKAGE}\g<2>",
-        pyproject_source,
-        count=1,
-        flags=re.MULTILINE,
-    )
-    pyproject_path.write_text(pyproject_source, encoding="utf-8")
+    if pyproject_path.exists():
+        pyproject_source = pyproject_path.read_text(encoding="utf-8")
+        pyproject_source = re.sub(
+            r'(^name\s*=\s*["\'])kernel(["\'])',
+            rf"\g<1>{SUBMISSION_PACKAGE}\g<2>",
+            pyproject_source,
+            count=1,
+            flags=re.MULTILINE,
+        )
+        pyproject_path.write_text(pyproject_source, encoding="utf-8")
 
     build_path = stage_root / "build.sh"
     build_source = build_path.read_text(encoding="utf-8")
@@ -140,17 +143,18 @@ def _set_package_version(stage_root: Path, package_version: str | None) -> None:
         raise ValueError("setup.py does not contain a version field")
     setup_path.write_text(setup_source, encoding="utf-8")
     pyproject_path = stage_root / "pyproject.toml"
-    pyproject_source = pyproject_path.read_text(encoding="utf-8")
-    pyproject_source, pyproject_count = re.subn(
-        r'^version\s*=\s*["\'][^"\']+["\']',
-        f'version = "{package_version}"',
-        pyproject_source,
-        count=1,
-        flags=re.MULTILINE,
-    )
-    if pyproject_count != 1:
-        raise ValueError("pyproject.toml does not contain a version field")
-    pyproject_path.write_text(pyproject_source, encoding="utf-8")
+    if pyproject_path.exists():
+        pyproject_source = pyproject_path.read_text(encoding="utf-8")
+        pyproject_source, pyproject_count = re.subn(
+            r'^version\s*=\s*["\'][^"\']+["\']',
+            f'version = "{package_version}"',
+            pyproject_source,
+            count=1,
+            flags=re.MULTILINE,
+        )
+        if pyproject_count != 1:
+            raise ValueError("pyproject.toml does not contain a version field")
+        pyproject_path.write_text(pyproject_source, encoding="utf-8")
 
 
 def create_submission_archive(output_path: Path, package_version: str | None = None) -> Path:
@@ -189,7 +193,14 @@ def create_backend_archive(
         _copy_submission_files(repository_root, stage_root)
         for candidate in SUPPORTED_BACKENDS:
             if candidate != backend:
-                shutil.rmtree(stage_root / "kernel" / candidate, ignore_errors=True)
+                # ``_copy_submission_files`` normalizes the local ``kernel``
+                # package to ``cann_bench`` before backend pruning.  Prune
+                # from the canonical submission package so a backend archive
+                # cannot accidentally include unrelated implementations.
+                shutil.rmtree(
+                    stage_root / SUBMISSION_PACKAGE / candidate,
+                    ignore_errors=True,
+                )
         _write_backend_entrypoint(stage_root / SUBMISSION_PACKAGE / "__init__.py", backend)
         _set_package_version(stage_root, package_version)
         return _write_archive(stage_root, output_path, stage_root.parent)

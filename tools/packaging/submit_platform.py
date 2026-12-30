@@ -33,7 +33,7 @@ TERMINAL_STATUSES = frozenset(
     }
 )
 FORBIDDEN_PARTS = frozenset({"build", "dist", "__pycache__"})
-FORBIDDEN_SUFFIXES = frozenset({".pyc", ".pyo", ".json", ".csv", ".log"})
+FORBIDDEN_SUFFIXES = frozenset({".pyc", ".pyo", ".json", ".csv", ".log", ".toml"})
 
 
 def _json_dump(path: Path, payload: Any) -> None:
@@ -121,7 +121,7 @@ def _task_parameter_names(task_root: Path, operator: str) -> list[str] | None:
         names = []
         for parameter in match.group(1).split(","):
             parameter = parameter.strip()
-            if not parameter:
+            if not parameter or parameter == "*":
                 continue
             names.append(parameter.split("=")[0].split()[-1])
         return names
@@ -179,11 +179,17 @@ def validate_operator_signatures(
                 positional = function.args.posonlyargs + function.args.args
                 if function.args.vararg or function.args.kwarg:
                     continue
-                actual = [arg.arg for arg in positional]
+                # The task schema uses ``*`` to mark keyword-only arguments.
+                # Include those names after positional arguments so schemas
+                # such as ``quant_matmul(..., *, offset=None)`` are checked
+                # against the actual public signature.
+                actual = [arg.arg for arg in positional] + [
+                    arg.arg for arg in function.args.kwonlyargs
+                ]
                 break
             if actual is None:
                 continue
-            if actual[: len(expected)] != expected:
+            if actual != expected:
                 raise SystemExit(
                     f"{operator} signature mismatch in {source_name}: "
                     f"expected parameters {expected}, found {actual}. "
