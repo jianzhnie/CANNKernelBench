@@ -249,6 +249,32 @@ skills:
   - ascendc-whitebox-design
   - ascendc-precision-debug
   - ops-precision-standard
+- id: ascendc-910c
+  provider:
+  - cannkernelbench
+  role: Compile and validate native Ascend C candidates on Ascend 910C.
+  entrypoint: .agents/skills/ascendc-910c/SKILL.md
+  source: .agents/skills/ascendc-910c
+  upstream:
+  - CANNBot:ascendc-api-best-practices
+  - CANNBot:npu-arch
+- id: triton-ascend-910c
+  provider:
+  - cannkernelbench
+  role: Validate and tune Triton-Ascend candidates on Ascend 910C.
+  entrypoint: .agents/skills/triton-ascend-910c/SKILL.md
+  source: .agents/skills/triton-ascend-910c
+  upstream:
+  - kernels:triton-kernels
+  - CANNBot:triton-ascend
+- id: tilelang-ascend-910c
+  provider:
+  - cannkernelbench
+  role: Validate and tune TileLang-Ascend candidates on Ascend 910C.
+  entrypoint: .agents/skills/tilelang-ascend-910c/SKILL.md
+  source: .agents/skills/tilelang-ascend-910c
+  upstream:
+  - CANNBot:tilelang-ascend
 - id: performance-loop
   provider:
   - cannkernelbench

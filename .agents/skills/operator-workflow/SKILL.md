@@ -39,6 +39,9 @@ by Git.
 | --- | --- | --- |
 | Environment | `ascendc-environment` | 910C environment evidence |
 | CPU and NPU precision | `precision` | contract and precision gates |
+| Ascend C backend | `ascendc-910c` | compile, tiling and native runtime evidence |
+| Triton-Ascend backend | `triton-ascend-910c` | AST, launch and Triton-Ascend evidence |
+| TileLang-Ascend backend | `tilelang-ascend-910c` | schedule, compile and smoke evidence |
 | Candidate evolution | `candidate-evolution` | isolated manifest and state |
 | Performance | `performance` | benchmark and profile evidence |
 | Delivery | `delivery` | package and backend evidence |
