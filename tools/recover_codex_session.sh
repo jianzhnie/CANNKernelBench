@@ -7,7 +7,10 @@ set -euo pipefail
 
 project_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 source_home="${CODEX_SOURCE_HOME:-${CODEX_HOME:-${HOME}/.codex}}"
-recovery_home="${CODEX_RECOVERY_HOME:-${project_root}/.codex-home}"
+# Use the shared Codex home by default so recovery does not create a second
+# project-local history database. CODEX_RECOVERY_HOME remains available for an
+# explicit isolated recovery.
+recovery_home="${CODEX_RECOVERY_HOME:-${HOME}/.codex}"
 
 if [[ ! -d "${source_home}" ]]; then
   printf 'Codex source home does not exist: %s\n' "${source_home}" >&2

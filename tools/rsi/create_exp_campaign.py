@@ -13,16 +13,21 @@ if str(ROOT) not in sys.path:
 
 import yaml  # noqa: E402
 
-from tools.workflow_config import load_hardware_config  # noqa: E402
+from tools.workflow_config import load_hardware_config, load_workflow_config  # noqa: E402
 
 CASES = ROOT / "tasks" / "level1" / "exp" / "cases.yaml"
 ADAPTER = Path(__file__).resolve().parent / "exp_adapter.py"
 OUTPUT = ROOT / ".artifacts" / "rsi" / "exp_campaign.json"
 HARDWARE_CONFIG = ROOT / "config" / "hardware_910c.yaml"
+WORKFLOW_CONFIG = ROOT / "config" / "agent_workflow.yaml"
 
 
 def main() -> None:
     hardware = load_hardware_config(HARDWARE_CONFIG)
+    workflow = load_workflow_config(WORKFLOW_CONFIG)
+    execution = workflow["execution"]
+    trial_loop = execution["trial_loop"]
+    npu_policy = execution["npu"]
     records = yaml.safe_load(CASES.read_text(encoding="utf-8"))["cases"]
     cases = []
     for record in records:
@@ -68,7 +73,9 @@ def main() -> None:
         "architecture": hardware["architecture"],
         "cann_version": hardware["cann_version"],
         "hardware_config": str(HARDWARE_CONFIG.relative_to(ROOT)),
-        "device": "0",
+        "device": "auto",
+        "device_pool": npu_policy["devices"],
+        "device_lock": npu_policy["device_lock"],
         "dsl": "triton",
         "adapter": ADAPTER.name,
         "adapter_sha256": hashlib.sha256(ADAPTER.read_bytes()).hexdigest(),
@@ -78,6 +85,10 @@ def main() -> None:
         "target_score": 85,
         "max_candidates": 4,
         "max_cycles": 6,
+        "max_trials": trial_loop["max_trials"],
+        "profile_after_trial": trial_loop["profile_after_trial"],
+        "final_rebenchmark": trial_loop["final_rebenchmark"],
+        "early_stop": trial_loop["early_stop"],
     }
     OUTPUT.parent.mkdir(parents=True, exist_ok=True)
     OUTPUT.write_text(json.dumps(campaign, indent=2) + "\n", encoding="utf-8")
