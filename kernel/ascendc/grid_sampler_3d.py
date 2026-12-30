@@ -109,6 +109,44 @@ def _bilinear_fp16_npu(
     return output
 
 
+def _nearest_fp16_npu(
+    input_values: torch.Tensor,
+    grid: torch.Tensor,
+    align_corners: bool,
+) -> torch.Tensor:
+    """Evaluate nearest sampling with FP16 coordinate rounding on NPU."""
+    batch, channels, input_depth, input_height, input_width = input_values.shape
+    output_depth, output_height, output_width = grid.shape[1:4]
+
+    def unnormalize(value: torch.Tensor, size: int) -> torch.Tensor:
+        if align_corners:
+            return (value + 1) * (size - 1) / 2
+        return ((value + 1) * size - 1) / 2
+
+    x = torch.round(unnormalize(grid[..., 0], input_width)).to(torch.int64)
+    y = torch.round(unnormalize(grid[..., 1], input_height)).to(torch.int64)
+    z = torch.round(unnormalize(grid[..., 2], input_depth)).to(torch.int64)
+    valid = (
+        (x >= 0)
+        & (x < input_width)
+        & (y >= 0)
+        & (y < input_height)
+        & (z >= 0)
+        & (z < input_depth)
+    )
+    linear = (
+        (z.clamp(0, input_depth - 1) * input_height + y.clamp(0, input_height - 1))
+        * input_width
+        + x.clamp(0, input_width - 1)
+    )
+    indices = linear.reshape(batch, 1, -1).expand(batch, channels, -1)
+    flattened = input_values.reshape(batch, channels, input_depth * input_height * input_width)
+    output = torch.gather(flattened, 2, indices).reshape(
+        batch, channels, output_depth, output_height, output_width
+    )
+    return torch.where(valid.unsqueeze(1), output, torch.zeros_like(output))
+
+
 def grid_sampler_3d(*args: Any, **kwargs: Any) -> Any:
     x = args[0] if args else kwargs.get("x")
     grid = args[1] if len(args) > 1 else kwargs.get("grid")
@@ -125,10 +163,12 @@ def grid_sampler_3d(*args: Any, **kwargs: Any) -> Any:
         and grid.ndim == 5
         and grid.shape[0] == x.shape[0]
         and grid.shape[-1] == 3
-        and mode == "bilinear"
+        and mode in ("bilinear", "nearest")
         and x.dtype == torch.float16
         and grid.dtype == torch.float16
     ):
+        if mode == "nearest" and padding == "zeros":
+            return _nearest_fp16_npu(x, grid, bool(align))
         return _bilinear_fp16_npu(x, grid, padding, bool(align))
     from ..torch.geometry import grid_sampler_3d as reference
     # Keep all input and output tensors resident on the NPU.  The framework
