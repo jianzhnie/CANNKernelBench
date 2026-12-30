@@ -8,7 +8,7 @@ def unique(*args: Any, **kwargs: Any) -> Any:
     if x is None:
         raise TypeError("unique requires an input tensor")
     if x.device.type != "npu":
-        raise RuntimeError("Ascend C unique requires an Ascend NPU")
+        raise RuntimeError("Ascend C unique require an Ascend NPU")
     if x.dtype != torch.int32:
         raise TypeError("Ascend C unique supports only int32")
     from .runtime import launch_unique_i32

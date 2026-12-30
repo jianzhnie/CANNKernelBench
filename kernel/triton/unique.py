@@ -413,7 +413,7 @@ def unique(x: torch.Tensor, return_inverse: bool = False) -> Any:
     """Return sorted unique values and, optionally, inverse indices."""
 
     if x.device.type != "npu":
-        raise RuntimeError("Triton-Ascend unique requires an Ascend NPU")
+        raise RuntimeError("Triton-Ascend unique require an Ascend NPU")
     if triton is None or tl is None:
         raise RuntimeError("Triton-Ascend requires triton and triton.language")
     if x.dtype not in (

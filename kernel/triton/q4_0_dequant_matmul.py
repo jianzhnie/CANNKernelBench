@@ -17,7 +17,7 @@ def q4_0_dequant_matmul(
     """Decode GGUF Q4_0 blocks and multiply them without materializing weights."""
 
     if x.device.type != "npu":
-        raise RuntimeError("Triton-Ascend q4_0_dequant_matmul requires an Ascend NPU")
+        raise RuntimeError("Triton-Ascend q4_0_dequant_matmul require an Ascend NPU")
     if triton is None:
         raise RuntimeError("Triton-Ascend requires triton and triton.language")
     if quant_type != "q4_0" or block_size != 32:

@@ -21,7 +21,7 @@ def compressed_sparse_attention_core(
     """Compute sink-augmented compressed and sliding-window attention."""
 
     if query.device.type != "npu":
-        raise RuntimeError("Triton-Ascend compressed_sparse_attention_core requires an Ascend NPU")
+        raise RuntimeError("Triton-Ascend compressed_sparse_attention_core require an Ascend NPU")
     if triton is None:
         raise RuntimeError("Triton-Ascend requires triton and triton.language")
     if query.ndim != 4 or compressed_kv.ndim != 3 or window_kv.ndim != 3:

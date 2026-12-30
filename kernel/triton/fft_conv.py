@@ -11,7 +11,7 @@ from ._fft_conv import fft_conv_residual_kernel, triton
 def fft_conv(u: torch.Tensor, k_filter: torch.Tensor, bias: torch.Tensor) -> torch.Tensor:
     """Compute causal linear convolution with an NPU FFT and Triton epilogue."""
     if u.device.type != "npu":
-        raise RuntimeError("Triton-Ascend fft_conv requires an Ascend NPU")
+        raise RuntimeError("Triton-Ascend fft_conv require an Ascend NPU")
     if triton is None:
         raise RuntimeError("Triton-Ascend requires triton and triton.language")
     if u.ndim != 3 or k_filter.ndim != 2 or bias.ndim != 1:

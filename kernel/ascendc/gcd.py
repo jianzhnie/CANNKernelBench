@@ -2,9 +2,6 @@
 
 import torch
 
-from ._composite import run_reference
-
-
 def gcd(x1: torch.Tensor, x2: torch.Tensor) -> torch.Tensor:
     """Launch the Ascend C Euclidean GCD kernel element by element."""
     first, second = x1, x2
@@ -12,9 +9,10 @@ def gcd(x1: torch.Tensor, x2: torch.Tensor) -> torch.Tensor:
         raise RuntimeError("Ascend C gcd require an Ascend NPU")
     if second.device != first.device:
         raise RuntimeError("Ascend C gcd requires both inputs on the same NPU")
-    if first.dtype not in (torch.int16, torch.int32, torch.int64) or second.dtype != first.dtype:
-        raise TypeError("Ascend C gcd supports matching int16, int32, or int64 inputs")
-    from ..torch.geometry import gcd as reference
-
-    return run_reference(reference, (x1, x2), {})
+    if first.dtype != torch.int32 or second.dtype != first.dtype:
+        raise TypeError("Ascend C gcd supports matching int32 inputs")
+    if first.shape != second.shape:
+        raise ValueError("Ascend C gcd requires matching input shapes")
+    from .runtime import launch_gcd
+    return launch_gcd(first, second)
 __all__ = ["gcd"]

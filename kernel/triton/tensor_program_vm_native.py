@@ -13,7 +13,7 @@ def tensor_program_vm(
 ) -> torch.Tensor:
     """Execute the register-machine instruction stream with Triton kernels."""
     if init_regs.device.type != "npu":
-        raise RuntimeError("Triton-Ascend tensor_program_vm requires an Ascend NPU")
+        raise RuntimeError("Triton-Ascend tensor_program_vm require an Ascend NPU")
     if triton is None:
         raise RuntimeError("Triton-Ascend requires triton and triton.language")
     if program.device != init_regs.device:

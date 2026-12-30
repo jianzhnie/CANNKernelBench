@@ -15,7 +15,7 @@ def categorical_embedding_bag(
     """Pool categorical embedding bags with one Triton program per output tile."""
 
     if indices.device.type != "npu":
-        raise RuntimeError("Triton-Ascend categorical_embedding_bag requires an Ascend NPU")
+        raise RuntimeError("Triton-Ascend categorical_embedding_bag require an Ascend NPU")
     if triton is None:
         raise RuntimeError("Triton-Ascend requires triton and triton.language")
     if indices.ndim != 3 or embedding_table.ndim != 2:

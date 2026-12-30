@@ -23,7 +23,7 @@ def top_k(*args: Any, **kwargs: Any) -> Any:
     if input_values is None or k is None:
         raise TypeError("top_k requires input and k")
     if input_values.device.type != "npu":
-        raise RuntimeError("Ascend C top_k requires an Ascend NPU")
+        raise RuntimeError("Ascend C top_k require an Ascend NPU")
     if input_values.ndim != 1 or dim not in (-1, 0):
         raise ValueError("Ascend C top_k supports only a 1D input and dim 0")
     if input_values.dtype not in (torch.float16, torch.bfloat16, torch.float32):

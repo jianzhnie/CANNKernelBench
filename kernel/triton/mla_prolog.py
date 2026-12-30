@@ -49,7 +49,7 @@ def mla_prolog(
 ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
     """Run MLA projections with NPU matmuls and Triton RMSNorm/RoPE kernels."""
     if token_x.device.type != "npu":
-        raise RuntimeError("Triton-Ascend mla_prolog requires an Ascend NPU")
+        raise RuntimeError("Triton-Ascend mla_prolog require an Ascend NPU")
     # The decode shapes have a tiny token tensor but multi-gigabyte projection
     # weights.  Keep these large cases on the NPU with the independent torch
     # reference instead of copying them to the host or compiling oversized

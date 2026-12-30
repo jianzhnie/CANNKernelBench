@@ -44,7 +44,7 @@ def aggregate_hidden_grad(
     """Compute the width-three aggregate hidden backward pass."""
 
     if grad_output.device.type != "npu":
-        raise RuntimeError("Triton-Ascend aggregate_hidden_grad requires an Ascend NPU")
+        raise RuntimeError("Triton-Ascend aggregate_hidden_grad require an Ascend NPU")
     if triton is None:
         raise RuntimeError("Triton-Ascend requires triton and triton.language")
     if grad_output.ndim != 3 or input.shape != grad_output.shape:

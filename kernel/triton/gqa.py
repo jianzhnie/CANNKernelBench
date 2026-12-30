@@ -21,7 +21,7 @@ def gqa(
     """
 
     if query.device.type != "npu":
-        raise RuntimeError("Triton-Ascend gqa requires an Ascend NPU")
+        raise RuntimeError("Triton-Ascend gqa require an Ascend NPU")
     if triton is None:
         raise RuntimeError("Triton-Ascend requires triton and triton.language")
     if query.ndim != 4 or key.ndim != 4 or value.ndim != 4:

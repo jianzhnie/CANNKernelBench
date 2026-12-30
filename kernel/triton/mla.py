@@ -23,7 +23,7 @@ def mla(
     """Compute MLA attention directly from nope and rope components."""
 
     if q_nope.device.type != "npu":
-        raise RuntimeError("Triton-Ascend mla requires an Ascend NPU")
+        raise RuntimeError("Triton-Ascend mla require an Ascend NPU")
     if triton is None:
         raise RuntimeError("Triton-Ascend requires triton and triton.language")
     if inputLayout not in ("BSND", "BNSD"):

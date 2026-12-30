@@ -62,7 +62,7 @@ def quant_matmul(
     """Compute an int8 matrix product with dequantization in Triton."""
 
     if x1.device.type != "npu":
-        raise RuntimeError("Triton-Ascend quant_matmul requires an Ascend NPU")
+        raise RuntimeError("Triton-Ascend quant_matmul require an Ascend NPU")
     if triton is None:
         raise RuntimeError("Triton-Ascend requires triton and triton.language")
     if x1.ndim < 2 or x2.ndim != x1.ndim or x1.shape[:-2] != x2.shape[:-2]:

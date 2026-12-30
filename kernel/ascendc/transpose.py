@@ -7,7 +7,7 @@ import torch
 from ._runtime import compiler_available
 def transpose(x: torch.Tensor, perm: list[int]) -> torch.Tensor:
     if x.device.type != "npu":
-        raise RuntimeError("Ascend C transpose requires an Ascend NPU")
+        raise RuntimeError("Ascend C transpose require an Ascend NPU")
     if list(perm) != [1, 0] or x.ndim != 2:
         raise ValueError("Ascend C transpose supports only a 2D [1, 0] permutation")
     if x.dtype not in (torch.float16, torch.bfloat16, torch.float32):

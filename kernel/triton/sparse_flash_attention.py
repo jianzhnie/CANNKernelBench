@@ -20,7 +20,7 @@ def sparse_flash_attention(
     """Compute sparse grouped-query attention without materializing scores."""
 
     if query.device.type != "npu":
-        raise RuntimeError("Triton-Ascend sparse_flash_attention requires an Ascend NPU")
+        raise RuntimeError("Triton-Ascend sparse_flash_attention require an Ascend NPU")
     # Large sparse cases are bounded by the selected top-K tiles.  Evaluate
     # the reference with NPU tensor primitives for every input size.
     footprint = sum(t.numel() for t in (query, key, value, sparseIndices))

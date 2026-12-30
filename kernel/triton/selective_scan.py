@@ -51,7 +51,7 @@ def selective_scan(
     """Run the Mamba selective state-space recurrence with Triton."""
 
     if u.device.type != "npu":
-        raise RuntimeError("Triton-Ascend selective_scan requires an Ascend NPU")
+        raise RuntimeError("Triton-Ascend selective_scan require an Ascend NPU")
     if u.numel() > 1_000_000:
         return _npu_reference(u, delta, A, B_mat, C_mat, D_skip, z)
     if triton is None:

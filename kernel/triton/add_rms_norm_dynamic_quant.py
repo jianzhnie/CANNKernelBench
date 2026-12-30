@@ -29,7 +29,7 @@ def add_rms_norm_dynamic_quant(
     """Fuse add, RMSNorm and per-row symmetric int8 quantization."""
 
     if x1.device.type != "npu":
-        raise RuntimeError("Triton-Ascend add_rms_norm_dynamic_quant requires an Ascend NPU")
+        raise RuntimeError("Triton-Ascend add_rms_norm_dynamic_quant require an Ascend NPU")
     if triton is None:
         raise RuntimeError("Triton-Ascend requires triton and triton.language")
     if x1.shape != x2.shape or x1.ndim < 1 or gamma.shape != (x1.shape[-1],):
