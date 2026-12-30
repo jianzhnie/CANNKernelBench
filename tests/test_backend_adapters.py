@@ -40,11 +40,14 @@ def test_backend_metadata_and_cpu_probe(module_name: str) -> None:
             "dilation_2d",
             "categorical_embedding_bag",
             "conv_2d",
-        "conv_3d_backprop_filter",
+            "conv_3d_backprop_filter",
+            "compressed_sparse_attention_core",
             "depthwise_conv_2d",
             "gather",
-        "engram_gate_fusion",
-        "gqa",
+            "embedding_hash_table_lookup_or_insert",
+            "engram_gate_fusion",
+            "gqa",
+            "fft_conv",
             "grid_sampler_3d",
             "image_resize_normalize",
             "gcd",
@@ -53,16 +56,24 @@ def test_backend_metadata_and_cpu_probe(module_name: str) -> None:
             "grouped_matmul_swiglu_quant",
             "quant_matmul",
             "kv_cache_append",
+            "kimi_delta_attention",
             "linear_cross_entropy",
+            "lstm",
             "moe_gating_top_k_softmax",
-        "moe_re_routing",
-        "mhc_sinkhorn",
-        "roi_align",
+            "moe_re_routing",
+            "nms",
+            "mhc_post_grad",
+            "mla",
+            "mla_prolog",
+            "mhc_sinkhorn",
+            "roi_align",
             "rms_norm",
             "scatter",
             "scatter_block_update",
-        "selective_scan",
+            "sparse_flash_attention",
+            "selective_scan",
             "strided_slice",
+            "tensor_program_vm",
             "top_k",
             "softmax",
             "transpose",
@@ -84,18 +95,10 @@ def test_torch_npu_native_operator_metadata() -> None:
     module = importlib.import_module(
         "kernel.torch_npu"
     )
-    assert module.SUPPORTED_OPERATORS == (
-        "cross_entropy_loss",
-        "dynamic_quant",
-        "exp",
-        "rms_norm",
-        "swi_glu",
-    )
-    assert module.NATIVE_OPERATORS == (
-        "cross_entropy_loss",
-        "dynamic_quant",
-        "rms_norm",
-    )
+    assert module.SUPPORTED_OPERATORS == ALL_OPERATORS
+    assert module.NATIVE_OPERATORS == ALL_OPERATORS
+    assert module.IMPLEMENTED_OPERATORS == ALL_OPERATORS
+    assert all(hasattr(module, operator_name) for operator_name in ALL_OPERATORS)
 
 
 def test_triton_exposes_every_operator_entrypoint() -> None:
