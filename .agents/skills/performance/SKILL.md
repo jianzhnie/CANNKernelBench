@@ -26,21 +26,41 @@ does not qualify as a measured lever.
 
 ## Measurement order
 
-1. Establish a passing reference and candidate with the same inputs, output
+1. Validate the baseline integrity artifact before using a cached reference or
+   architecture baseline. Keep separate baseline kinds and record the task
+   contract digest, source digest, hardware and CANN identity, timing basis,
+   host-bound verdict, precision artifact, capture time, and raw samples.
+2. Establish a passing reference and candidate with the same inputs, output
    buffers, stream, and synchronization mode.
-2. Warm up until compilation, lazy loading, allocator growth, and first-call
+3. Warm up until compilation, lazy loading, allocator growth, and first-call
    setup are outside the measured region. Record the warmup count.
-3. Run repeated synchronized measurements. Keep CANN, device identity,
+4. Run repeated synchronized measurements. Keep CANN, device identity,
    compiler, launch shape, input case, and iteration count fixed. Report median,
    p10, p90, standard deviation, and coefficient of variation.
-4. Interleave comparable baseline and candidate measurements when possible.
+5. Interleave comparable baseline and candidate measurements when possible.
    Re-run a reported win in a fresh process and retain the raw timing samples.
-5. Collect `msprof` or the configured 910C profiler only after precision passes.
+6. Collect `msprof` or the configured 910C profiler only after precision passes.
    Use device events and the profile timeline to separate launch, movement,
    compute, synchronization, and fallback time.
-6. Classify the bound as compute, memory, synchronization, launch, or fallback.
+7. Classify the bound as compute, memory, synchronization, launch, or fallback.
    Change one lever or one coherent design decision at a time.
-7. Repeat the same protocol and compare distributions, not a single sample.
+8. Repeat the same protocol and compare distributions, not a single sample.
+
+Validate a baseline with the repository gate:
+
+```bash
+python3 .agents/skills/operator-workflow/scripts/validate_baseline.py \
+  --baseline <baseline.json> \
+  --task-card <task_card.yaml> \
+  --hardware-config config/hardware_910c.yaml \
+  --timing-basis device \
+  --output <gates/baseline_integrity.json>
+```
+
+The gate rejects stale, mismatched, host-bound, precision-failing, or
+under-sampled baselines. A device timing artifact must declare
+`host_bound_status: device_bound` and a `host_bound_ratio` no greater than the
+configured limit.
 
 Use `run_npu_benchmark.py` for the repository benchmark and
 `summarize_profile.py --strict` to validate profile schema. Unknown metrics are

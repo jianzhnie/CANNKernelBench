@@ -17,6 +17,16 @@ execution:
     profile_after_trial: 1
     final_rebenchmark: true
     early_stop: false
+    lever_pricing:
+      enabled: true
+      max_trials: 10
+      require_single_device: true
+      measurements:
+      - baseline
+      - add_one
+      - remove_one
+      - all_on
+      require_ablation_evidence: true
   npu:
     devices:
     - "npu:0"
@@ -43,10 +53,27 @@ execution:
       denominator_epsilon: 1.0e-7
       special_values: true
       shape_check: true
+    independent_judge:
+      enabled: true
+      validator: .agents/skills/operator-workflow/scripts/validate_judge.py
+      require_calibration: true
+    baseline_integrity:
+      enabled: true
+      validator: .agents/skills/operator-workflow/scripts/validate_baseline.py
+      timing_basis: device
+      host_bound_limit: 0.20
+      max_age_seconds: 86400
   optimization:
     one_lever_per_trial: true
     keep_if_speedup_at_least: 1.0
     split_after_generic_pass: true
+    lever_pricing:
+      enabled: true
+      template: .agents/skills/operator-workflow/templates/lever_pricing.yaml
+      tool: tools/rsi/price_levers.py
+      requires_precision_pass: true
+      requires_one_device_lock: true
+      max_ablations_per_trial: 4
     ordered_levers:
     - constexpr_parameters
     - tiling
@@ -62,6 +89,28 @@ execution:
     - redundant_boundary
   control_plane:
     state_file: .artifacts/rsi/<operator>/<campaign>/state.json
+    resume:
+      snapshot_file: .artifacts/rsi/<operator>/<campaign>/resume_snapshot.json
+      require_digest_match: true
+      frozen_inputs:
+      - tasks
+      - config/hardware_910c.yaml
+      - config/agent_workflow.yaml
+      - .agents/skills/candidate-evolution
+    lineage:
+      enabled: true
+      require_decision_id: true
+      require_dependencies: true
+      states:
+      - PENDING
+      - KEEP_PATCH
+      - REVERT_PATCH
+      - HOLD_PATCH
+    failure_policy:
+      unchanged_bundle_threshold: 2
+      require_unbundle_after_threshold: true
+      placeholder_ledger: .artifacts/rsi/<operator>/<campaign>/placeholders.json
+      block_promotion_with_open_placeholders: true
     eval_timeout_seconds: 600
     smoke_test_timeout_seconds: 30
     consecutive_failure_threshold: 3

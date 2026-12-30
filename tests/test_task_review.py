@@ -46,6 +46,8 @@ def test_task_review_accepts_a_generated_card(tmp_path: Path) -> None:
     assert payload["status"] == "pass"
     assert payload["workloads"]["count"] == 20
     assert payload["entrypoints"]["selected_backend"] == "triton"
+    assert payload["independent_judge"]["status"] == "pass"
+    assert payload["independent_judge"]["judge"]["calibration"]["status"] == "not_run"
     assert "--backend triton" in card["validation"]["npu_command"]
     assert "--operator exp" in card["validation"]["npu_command"]
 

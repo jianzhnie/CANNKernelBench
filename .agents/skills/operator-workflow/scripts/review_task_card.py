@@ -399,6 +399,15 @@ def main(argv: list[str] | None = None) -> int:
         workflow = load_workflow_config(args.workflow)
         hardware = load_hardware_config(args.hardware)
         result = review(card, workflow, hardware, args.strict)
+        from validate_judge import build_judge_definition
+
+        judge = build_judge_definition(args.input)
+        result["independent_judge"] = judge
+        if judge.get("status") != "pass":
+            result["status"] = "fail"
+            result["errors"].extend(
+                f"independent judge: {error}" for error in judge.get("errors", [])
+            )
     except (OSError, ValueError, SyntaxError, yaml.YAMLError) as error:
         result = {
             "schema_version": 1,

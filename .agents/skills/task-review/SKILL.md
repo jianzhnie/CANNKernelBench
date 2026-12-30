@@ -35,7 +35,13 @@ python3 .agents/skills/operator-workflow/scripts/review_task_card.py \
    `kernel/torch` module and that the task Golden exposes the same public entry.
    This structural review is followed by CPU and NPU execution gates later in
    the workflow.
-5. **Precision gate readiness**. Require the CPU command, NPU validation
+5. **Independent judge**. Build a read-only judge definition from `proto.yaml`,
+   `cases.yaml`, `golden.py`, and the reference entry. It validates the public
+   signature, output count, unique official input groups, contract digest, and
+   reference wiring without importing candidate code. Calibrate the frozen
+   judge against the reference before promotion and retain one row per official
+   case.
+6. **Precision gate readiness**. Require the CPU command, NPU validation
    command with `--validate-first`, package command, and a non-empty holdout
    policy. A missing tolerance or precision section is reported as a finding.
 
@@ -49,6 +55,18 @@ human decision, such as a task with no visibly labelled boundary case.
 `candidate_implementation`. A failed review blocks candidate creation. The
 report belongs under the campaign's `gates/` directory and is part of the
 required evidence set.
+
+Generate the independent judge artifact before candidate work:
+
+```bash
+python3 .agents/skills/operator-workflow/scripts/validate_judge.py \
+  --task-card <task_card.yaml> \
+  --output <gates/judge_definition.json>
+```
+
+After reference calibration, rerun with `--calibration <calibration.json>
+--require-calibration`. A missing calibration or an output shape, dtype, count,
+or tolerance mismatch is a hard failure.
 
 ## Evidence rules
 
