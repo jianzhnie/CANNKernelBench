@@ -7,6 +7,8 @@ import torch
 def cummin(*args: Any, **kwargs: Any) -> Any:
     input_values = args[0] if args else kwargs.get("input")
     dim = args[1] if len(args) > 1 else kwargs.get("dim", 0)
+    if input_values is None or input_values.device.type != "npu":
+        raise RuntimeError("Ascend C cummin require an Ascend NPU")
     if not (
         input_values is not None
         and input_values.device.type == "npu"
