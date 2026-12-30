@@ -10,6 +10,8 @@ def scatter(*args: Any, **kwargs: Any) -> Any:
     indices = args[2] if len(args) > 2 else kwargs.get("indices")
     updates = args[3] if len(args) > 3 else kwargs.get("updates")
     reduce = args[4] if len(args) > 4 else kwargs.get("reduce")
+    if data is None or data.device.type != "npu":
+        raise RuntimeError("Ascend C scatter require an Ascend NPU")
     if not (
         data is not None
         and indices is not None
