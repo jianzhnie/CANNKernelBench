@@ -121,6 +121,8 @@ cann_version: 9.2.5
 python_version: "3.13"
 torch_version: "2.14"
 torch_npu_version: "2.14"
+triton_version: "auto"
+triton_ascend_version: "optional"
 runtime:
   ascend_home_env: ASCEND_HOME_PATH
   compiler: bisheng

@@ -51,10 +51,20 @@ Health       PASS
 
 ## 快速开始
 
-开发环境统一通过仓库根目录的 [`set_env.sh`](set_env.sh) 加载。当前配置目标为 Python 3.13、CANN 9.2.5、Ascend 910C、PyTorch 2.14、Triton 3.6 和 Triton-Ascend 3.6。容器清单、实测版本和可复现命令见 [`docker_env.md`](docker_env.md)。
+开发环境统一通过仓库根目录的 [`set_env.sh`](set_env.sh) 加载。当前配置目标为 Python 3.13、CANN 9.2.5、Ascend 910C、PyTorch 2.14。Triton 由 PyTorch 依赖自动解析，Triton-Ascend 按独立后端环境安装。容器清单、实测版本和可复现命令见 [`docker_env.md`](docker_env.md)。
 
 ```bash
 source /home/jianzhnie/llmtuner/llm/CANNKernelBench/set_env.sh
+```
+
+CPU 环境使用下面的命令安装对齐版本。`--no-deps` 避免 pip 解析并下载 CUDA wheel。
+
+```bash
+python3 -m pip install --upgrade --force-reinstall --no-deps \
+  --index-url https://download.pytorch.org/whl/cpu \
+  "torch==2.14.0+cpu"
+python3 -m pip install --upgrade --force-reinstall --no-deps \
+  "torch-npu==2.14.0.post1"
 ```
 
 [TileLang-Ascend 官方仓库](https://github.com/tile-ai/tilelang-ascend)提供平台 wheel

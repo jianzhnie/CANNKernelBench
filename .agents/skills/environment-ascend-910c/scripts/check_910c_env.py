@@ -40,9 +40,13 @@ def installed_version(distributions: tuple[str, ...]) -> str | None:
 
 
 def version_matches(actual: str | None, expected: str) -> bool:
-    """Accept a configured public-version prefix such as 2.14 or 3.13."""
+    """Accept a public-version prefix or an explicitly unmanaged version."""
 
-    if not actual or not expected:
+    if not expected:
+        return False
+    if expected.strip().lower() in {"auto", "optional", "any", "*"}:
+        return True
+    if not actual:
         return False
     public_actual = actual.split("+", 1)[0]
     return public_actual == expected or public_actual.startswith(f"{expected}.")

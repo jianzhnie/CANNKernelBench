@@ -37,6 +37,8 @@ def test_environment_check_accepts_local_build_version_suffix() -> None:
     assert version_matches("3.13.13", "3.13")
     assert version_matches("0.1.4+ubuntu.24.3.cann910", "0.1.4")
     assert version_matches("3.6.0.post4", "3.6")
+    assert version_matches("3.8.0", "auto")
+    assert version_matches(None, "optional")
     assert not version_matches("2.13.1", "2.14")
 
 

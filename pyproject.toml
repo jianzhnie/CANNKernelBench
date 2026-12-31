@@ -23,11 +23,10 @@ test = [
   "pytest>=8.3,<9",
 ]
 torch = [
-  "torch>=2.14,<2.15",
+  "torch==2.14.0",
 ]
 triton = [
-  "triton>=3.6,<3.7",
-  "triton-ascend>=3.6,<3.7",
+  "triton",
 ]
 tilelang = [
   "tilelang>=0.1,<0.2",
@@ -37,15 +36,14 @@ tilelang-ascend = [
   # tree by cannkernelbench_install_tilelang_ascend in set_env.sh.
 ]
 npu = [
-  "torch>=2.14,<2.15",
-  "torch-npu>=2.14,<2.15",
+  "torch==2.14.0",
+  "torch-npu==2.14.0.post1",
 ]
 all = [
   "pytest>=8.3,<9",
-  "torch>=2.14,<2.15",
-  "torch-npu>=2.14,<2.15",
-  "triton>=3.6,<3.7",
-  "triton-ascend>=3.6,<3.7",
+  "torch==2.14.0",
+  "torch-npu==2.14.0.post1",
+  "triton",
 ]
 
 [tool.pytest.ini_options]

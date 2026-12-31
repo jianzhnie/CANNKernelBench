@@ -8,8 +8,10 @@ python_version: "3.13"
 torch_version: "2.14"
 torch_npu_version: "2.14"
 tilelang_version: "0.1.4"
-triton_version: "3.6"
-triton_ascend_version: "3.6"
+# Triton follows the selected PyTorch wheel and is intentionally unpinned.
+triton_version: "auto"
+# Triton-Ascend is an optional, separate backend environment.
+triton_ascend_version: "optional"
 environment:
   setup_script: set_env.sh
   install_root: /home/jianzhnie/llmtuner/Ascend/CANN9.2.5
