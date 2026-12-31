@@ -9,6 +9,9 @@ from ._native import *  # noqa: F403
 from ._native import __all__ as _native_all
 from ._runtime import (
     BACKEND_NAME,
+    cross_entropy_loss,
+    dynamic_quant,
+    exp,
     IMPLEMENTED_OPERATORS,
     NATIVE_IMPLEMENTED_OPERATORS,
     NATIVE_OPERATORS,
@@ -16,14 +19,11 @@ from ._runtime import (
     REFERENCE_ADAPTER_OPERATORS,
     SPECIALIZED_OPERATORS,
     SUPPORTED_OPERATORS,
+    rms_norm,
+    swi_glu,
     is_available,
 )
-from .cross_entropy_loss import cross_entropy_loss
-from .dynamic_quant import dynamic_quant
-from .exp import exp
-from .rms_norm import rms_norm
 from .softmax import softmax
-from .swi_glu import swi_glu
 
 
 def _guard_npu_operator(function):
