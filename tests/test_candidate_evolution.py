@@ -160,6 +160,9 @@ def test_promotion_blocks_open_placeholder_ledger(tmp_path: Path) -> None:
             "compile_pass": True,
             "runtime_pass": True,
             "precision_pass": True,
+            "execution_identity_pass": True,
+            "performance_acceptance_pass": True,
+            "profile_evidence_pass": True,
             "package_pass": True,
         },
         "no_regression": True,
@@ -173,8 +176,15 @@ def test_promotion_blocks_open_placeholder_ledger(tmp_path: Path) -> None:
             "outcome": "stable speedup",
             "depends_on": [],
         },
-        "artifacts": {"placeholder_ledger": str(ledger)},
+        "artifacts": {
+            "placeholder_ledger": str(ledger),
+            "execution_identity": "execution_identity.json",
+            "performance_acceptance": "performance_acceptance.json",
+            "profile_evidence": "profile_evidence.json",
+        },
     }
+    for name in ("execution_identity.json", "performance_acceptance.json", "profile_evidence.json"):
+        (tmp_path / name).write_text("{}", encoding="utf-8")
     workflow = load_workflow_config()
     hardware = load_hardware_config()
     state, errors = module.evaluate(
@@ -188,3 +198,48 @@ def test_promotion_blocks_open_placeholder_ledger(tmp_path: Path) -> None:
         candidate, workflow, hardware, manifest_path=tmp_path / "candidate.yaml"
     )
     assert state == "PROMOTED", errors
+
+
+def test_promotion_requires_execution_and_profile_evidence(tmp_path: Path) -> None:
+    script_path = (
+        ROOT / ".agents" / "skills" / "candidate-lifecycle" / "scripts" / "promote_candidate.py"
+    )
+    spec = importlib.util.spec_from_file_location("promote_candidate_missing_evidence", script_path)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    candidate = {
+        "candidate_id": "c-missing-evidence",
+        "operator": "exp",
+        "soc": "Ascend910C",
+        "target_hardware": "910c",
+        "gates": {
+            "compile_pass": True,
+            "runtime_pass": True,
+            "precision_pass": True,
+            "package_pass": True,
+        },
+        "no_regression": True,
+        "profile_reports": ["profile.json"],
+        "repeated_runs": 3,
+        "coefficient_of_variation": 0.01,
+        "lineage": {
+            "decision_id": "D0.2",
+            "lever_id": "tiling",
+            "state": "KEEP_PATCH",
+            "outcome": "stable speedup",
+            "depends_on": [],
+        },
+        "artifacts": {},
+    }
+
+    state, errors = module.evaluate(
+        candidate,
+        load_workflow_config(),
+        load_hardware_config(),
+        manifest_path=tmp_path / "candidate.yaml",
+    )
+
+    assert state == "DISCARDED"
+    assert any("execution_identity_pass" in error for error in errors)
+    assert any("profile_evidence_pass" in error for error in errors)

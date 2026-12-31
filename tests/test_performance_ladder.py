@@ -6,18 +6,21 @@ import subprocess
 import sys
 from pathlib import Path
 
+from tools.workflow_config import load_hardware_config
+
 ROOT = Path(__file__).parents[1]
 SKILL_ROOT = ROOT / ".agents" / "skills" / "performance-profile-ascend"
 
 
 def profile_text(ladder: str) -> str:
+    hardware = load_hardware_config()
     return f"""\
 run_id: test-run
 operator: exp
 case_id: 1
-soc: Ascend910C
-target_hardware: 910c
-cann: 9.2.1
+soc: {hardware['soc']}
+target_hardware: {hardware['target_hardware']}
+cann: {hardware['cann_version']}
 commit: abc123
 compile_pass: true
 runtime_pass: true
