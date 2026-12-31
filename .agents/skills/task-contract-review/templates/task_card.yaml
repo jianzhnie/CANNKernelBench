@@ -1,0 +1,29 @@
+schema_version: 1
+operator: <operator>
+level: <level>
+target_hardware: 910c
+soc: Ascend910C
+contract:
+  root: tasks/<level>/<operator>
+  files:
+    - desc.md
+    - proto.yaml
+    - cases.yaml
+    - golden.py
+  content_sha256: <sha256>
+route:
+  primary_backend: ascendc
+  fallback_backend: triton
+  selected_backend: ascendc
+  reason: <why>
+reference:
+  module: kernel/torch/<module>.py
+  entry: <operator>
+validation:
+  cpu_command: python3 .agents/skills/precision-gate/scripts/run_contract_gate.py
+  npu_command: python3 .agents/skills/precision-gate/scripts/run_npu_benchmark.py --validate-first
+  package_command: ./build.sh
+holdout:
+  enabled: true
+  source: <private-or-generated-case-source>
+artifacts: .artifacts/rsi/<operator>/<campaign_id>
