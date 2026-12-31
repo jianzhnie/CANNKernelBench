@@ -16,26 +16,30 @@
 ```mermaid
 flowchart TD
     C0[创建 campaign] --> C1[冻结 task contract 和配置 digest]
-    C1 --> C2[环境检查]
-    C2 --> C3[建立 immutable baseline]
-    C3 --> C4[baseline integrity gate]
-    C4 --> C5[生成 task card 和独立 judge]
-    C5 --> C6[记录设计假设和搜索预算]
-    C6 --> L{trial budget}
+    C1 --> C2[环境检查和架构确认]
+    C2 --> C3[生成 task card 和 task review]
+    C3 --> C4[校准独立 judge]
+    C4 --> C5[建立 immutable baseline]
+    C5 --> C6[baseline integrity gate]
+    C6 --> C7[API 契约、后端设计和参考精度]
+    C7 --> L{trial budget}
     L -->|有预算| Q[选择一个 lever 和一个设备]
-    L -->|耗尽| X[终止 campaign]
+    L -->|耗尽| END[终止 campaign]
     Q --> I[创建隔离 candidate worktree]
     I --> S[静态检查和 backend contract gate]
     S -->|失败| R1[分类失败并保留 artifact]
-    S -->|通过| P[CPU contract 和 precision gate]
-    P -->|失败| R1
-    P -->|通过| J[独立 judge 验证候选]
-    J -->|失败| R1
-    J -->|通过| N[NPU precision gate]
+    S -->|通过| CR[Ascend C 代码审查]
+    CR -->|失败| R1
+    CR -->|通过| N[NPU precision gate]
     N -->|失败| R1
-    N -->|通过| B[设备锁内 benchmark]
-    B --> F[profile 和瓶颈诊断]
-    F --> D{候选决策}
+    N -->|通过| IDN[执行身份 gate]
+    IDN -->|失败| R1
+    IDN -->|通过| B[设备锁内 benchmark]
+    B --> A[性能验收]
+    A -->|失败| R2
+    A -->|通过| F[profile 和瓶颈诊断]
+    F --> PE[profile 证据 gate]
+    PE --> D{候选决策}
     D -->|保留| K[写 KEEP_PATCH lineage]
     D -->|回滚| R2[写 REVERT_PATCH lineage]
     D -->|证据不足| H[写 HOLD_PATCH]
@@ -43,14 +47,13 @@ flowchart TD
     M -->|通过| G[晋升 reference]
     M -->|失败| R2
     G --> W[知识沉淀]
-    R1 --> E[failure classifier]
-    R2 --> E
-    H --> E
-    E --> T[拆包、重试或暂停]
+    R1 --> FC[失败分类器]
+    R2 --> FC
+    H --> FC
+    FC --> T[拆包、重试或暂停]
     T --> L
     W --> L
-    G --> Z[campaign checkpoint]
-    X --> Z
+    END --> Z[campaign checkpoint]
 ```
 
 关键变化在于，候选性能比较不能直接回到 Agent 生成节点。它必须先经过 `candidate decision`，再由控制面依据 lineage、预算和失败策略决定下一次 trial。
@@ -61,7 +64,7 @@ flowchart TD
 | --- | --- | --- | --- |
 | Campaign control plane | contract digest、baseline digest、trial budget、设备租约、resume、晋升和知识索引 | 修改候选源码、替候选补测、接受无证据 speedup | `campaign.yaml`、`state.json`、`resume_snapshot.json`、`decisions/` |
 | Candidate data plane | 单个 worktree 的实现、编译、运行、精度和 profile | 修改任务契约、覆盖 baseline、绕过独立 judge、host fallback | `candidates/<id>/manifest.yaml`、`trials/`、`profiles/`、`gates/` |
-| Independent judge | 依据冻结输入比较 signature、shape、dtype、输出和 tolerance | 导入 Agent 生成的 judge、改变 task contract、依赖候选自报结果 | `gates/judge_definition.json`、calibration artifact |
+| Independent judge | 依据冻结 task contract、Golden 和 calibration 比较 signature、shape、dtype、输出和 tolerance | 导入 Agent 生成的 judge、改变 task contract、依赖候选自报结果 | `gates/judge_definition.json`、calibration artifact |
 | Knowledge plane | 从 promoted 或 terminal candidate 提取可复用结论 | 写入未复核的中间假设、把失败原因改写成性能结论 | `.artifacts/rsi/knowledge/<id>.yaml` |
 
 ## 状态模型
@@ -103,9 +106,9 @@ stateDiagram-v2
 
 门禁分成三种，避免把不同问题混在一起。
 
-1. **Eligibility gates** 由 contract、environment、static precheck 和 baseline integrity 组成。失败时不应消耗 NPU profile 预算。
-2. **Correctness gates** 由 CPU contract、independent judge 和 NPU precision 组成。失败时不得进行性能晋升。
-3. **Evidence gates** 由 benchmark、profile、repeated run、package 和 no-regression 组成。只有这些都通过，候选才能进入 `PROMOTED`。
+1. **Eligibility gates** 由 contract、environment、API、设计和 baseline integrity 组成。失败时不应消耗 NPU profile 预算。
+2. **Correctness gates** 由参考精度、静态检查、Ascend C 代码审查、independent judge 和 NPU precision 组成。失败时不得进行性能晋升。
+3. **Evidence gates** 由 execution identity、benchmark、性能验收、原始 profile、profile evidence、repeated run、package 和 no-regression 组成。只有这些都通过，候选才能进入 `PROMOTED`。
 
 失败路由也固定下来。
 
@@ -120,7 +123,7 @@ stateDiagram-v2
 
 ## 并发和设备策略
 
-- candidate worktree 可以并行创建，数量受 `max_parallel_candidates` 限制。
+- candidate worktree 可以并行创建，数量受 `max_parallel_candidates` 限制，当前配置不超过已声明的 4 个 NPU 设备。
 - 同一个 NPU 设备上的 benchmark 和 profiler 必须串行，并共享一个 exclusive lock。
 - 同一个 campaign 只处理一个 operator，避免不同 operator 的 baseline 和知识记录互相污染。
 - 并行候选不能共享编译缓存、输出 buffer 或 trial artifact 路径。共享的只允许是只读 contract 和 hardware config。
@@ -153,3 +156,5 @@ resume 先校验 frozen-input digest、campaign metadata、设备策略和当前
 ## 配置映射
 
 上述架构已经写入 [`config/agent_workflow.yaml`](../../config/agent_workflow.yaml) 的 `execution.rsi_architecture`。关键约束包括 `two_plane`、immutable baseline、one lever per trial、exclusive per device、digest-and-gate replay 和固定 gate order。执行入口是 [`workflow-orchestration`](../../.agents/skills/workflow-orchestration/SKILL.md)，候选证据由 [`candidate-lifecycle`](../../.agents/skills/candidate-lifecycle/SKILL.md) 维护。
+
+后端专属阶段由 `stages.<stage>.backends` 限定。Triton AST gate 只适用于 Triton，Ascend C API 和代码审查只适用于 Ascend C。

@@ -11,7 +11,7 @@
 | `kernel/ascendc/` | Ascend C 入口和 runtime | 与其他后端共享的参考实现 |
 | `kernel/triton/` | Triton-Ascend 入口和 launch 配置 | 平台提交脚本 |
 | `kernel/tilelang/` | TileLang-Ascend 入口和 runtime | benchmark 结果 |
-| `kernel/torch_npu/` | torch_npu bring-up 适配 | 目标后端覆盖声明 |
+| `kernel/torch_npu/` | 仅用于已声明的 bring-up 路径 | native 后端覆盖和性能结论 |
 | `tools/benchmarks/` | 对拍、性能和覆盖检查 | 算子实现 |
 | `tools/packaging/` | 后端专用归档、ZIP 校验、平台提交与轮询 | 运行时实现 |
 | `tools/rsi/` | campaign、评分和快照 | 平台契约源文件 |

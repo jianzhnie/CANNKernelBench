@@ -68,7 +68,7 @@ CPU 全量契约对拍可运行 `python3 -m tools.benchmarks.validate_all_cpu --
 - `kernel/ascendc/<operator>.py`
 - `kernel/tilelang/<operator>.py`
 - `kernel/triton/<operator>.py`
-- `kernel/torch_npu/<operator>.py`
+- 原生后端不可用时，按工作流记录明确失败或使用已声明的 reference adapter，不得用 `kernel/torch_npu/` 绕过 native precision gate。
 
 ## 平台官网文档
 
