@@ -8,7 +8,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).parents[1]
-CHECKER = ROOT / ".agents/skills/operator-workflow/scripts/validate_triton_impl.py"
+CHECKER = ROOT / ".agents/skills/precision-gate/scripts/validate_triton_impl.py"
 
 
 def write_candidate(tmp_path: Path, runtime: str, candidate: str) -> Path:

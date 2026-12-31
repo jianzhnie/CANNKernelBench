@@ -10,7 +10,7 @@ from pathlib import Path
 from tools.workflow_config import load_hardware_config, load_workflow_config
 
 ROOT = Path(__file__).parents[1]
-SKILL_ROOT = ROOT / ".agents" / "skills" / "operator-workflow"
+SKILL_ROOT = ROOT / ".agents" / "skills"
 
 
 def test_910c_workflow_configuration_is_consistent() -> None:
@@ -21,21 +21,19 @@ def test_910c_workflow_configuration_is_consistent() -> None:
     assert hardware["target_hardware"] == "910c"
     assert workflow["backends"]["target"] == ["ascendc", "triton", "tilelang"]
     assert [item["id"] for item in workflow["skills"]] == [
-        "operator-workflow",
-        "task-contract",
-        "task-review",
-        "ascendc-environment",
-        "operator-design",
+        "workflow-orchestration",
+        "task-contract-review",
+        "environment-ascend-910c",
+        "design-ascend-910c",
         "precision-gate",
-        "ascendc-910c",
-        "triton-ascend-910c",
-        "tilelang-ascend-910c",
-        "performance-loop",
-        "candidate-evolution",
-        "delivery-gate",
-        "knowledge-writer",
+        "backend-ascendc-910c",
+        "backend-triton-910c",
+        "backend-tilelang-910c",
+        "performance-profile-ascend",
+        "candidate-lifecycle",
+        "delivery-knowledge",
     ]
-    assert workflow["stages"]["task_review"]["skill"] == "task-review"
+    assert workflow["stages"]["task_review"]["skill"] == "task-contract-review"
     assert workflow["execution_order"].index("task_review") < workflow["execution_order"].index(
         "candidate_implementation"
     )
@@ -82,6 +80,16 @@ def test_910c_workflow_configuration_is_consistent() -> None:
     control_plane = execution["control_plane"]
     assert control_plane["state_file"].endswith("/state.json")
     assert control_plane["consecutive_failure_threshold"] == 3
+    architecture = execution["rsi_architecture"]
+    assert architecture["model"] == "two_plane"
+    assert architecture["baseline_policy"] == "immutable_and_judged"
+    assert architecture["device_policy"] == "exclusive_per_device"
+    assert architecture["gate_order"].index("baseline_integrity") < architecture["gate_order"].index(
+        "candidate_implementation"
+    )
+    assert architecture["gate_order"].index("independent_judge") < architecture["gate_order"].index(
+        "npu_precision"
+    )
 
 
 def test_localized_skills_have_entrypoints_and_provenance() -> None:
@@ -131,9 +139,9 @@ reference:
   module: kernel/torch/elementwise.py
   entry: exp
 validation:
-  cpu_command: python3 .agents/skills/operator-workflow/scripts/run_contract_gate.py
+  cpu_command: python3 .agents/skills/precision-gate/scripts/run_contract_gate.py
   npu_command: >-
-    python3 .agents/skills/operator-workflow/scripts/run_npu_benchmark.py
+    python3 .agents/skills/precision-gate/scripts/run_npu_benchmark.py
     --validate-first
   package_command: ./build.sh
 holdout:
@@ -143,7 +151,7 @@ artifacts: .artifacts/rsi/exp/test
 """,
         encoding="utf-8",
     )
-    script = SKILL_ROOT / "scripts" / "validate_task_card.py"
+    script = SKILL_ROOT / "task-contract-review" / "scripts" / "validate_task_card.py"
     result = subprocess.run(
         [sys.executable, str(script), "--input", str(card)],
         cwd=ROOT,
@@ -180,7 +188,7 @@ def test_task_card_generator_covers_all_operators(tmp_path: Path) -> None:
 
 
 def test_contract_gate_dry_run_is_dependency_light() -> None:
-    script = SKILL_ROOT / "scripts" / "run_contract_gate.py"
+    script = SKILL_ROOT / "precision-gate" / "scripts" / "run_contract_gate.py"
     result = subprocess.run(
         [sys.executable, str(script), "--operator", "rms_norm", "--dry-run"],
         cwd=ROOT,
@@ -196,7 +204,7 @@ def test_contract_gate_dry_run_is_dependency_light() -> None:
 
 
 def test_npu_device_lock_serializes_a_child_command(tmp_path: Path) -> None:
-    script = SKILL_ROOT / "scripts" / "npu_device_lock.py"
+    script = SKILL_ROOT / "performance-profile-ascend" / "scripts" / "npu_device_lock.py"
     result = subprocess.run(
         [
             sys.executable,
@@ -224,7 +232,7 @@ def test_npu_device_lock_serializes_a_child_command(tmp_path: Path) -> None:
 
 
 def test_npu_device_lock_rejects_overlapping_profile(tmp_path: Path) -> None:
-    script = SKILL_ROOT / "scripts" / "npu_device_lock.py"
+    script = SKILL_ROOT / "performance-profile-ascend" / "scripts" / "npu_device_lock.py"
     first = subprocess.Popen(
         [
             sys.executable,
@@ -281,7 +289,7 @@ def test_npu_device_lock_rejects_overlapping_profile(tmp_path: Path) -> None:
 
 
 def test_npu_benchmark_dry_run_records_requested_device(tmp_path: Path) -> None:
-    script = SKILL_ROOT / "scripts" / "run_npu_benchmark.py"
+    script = SKILL_ROOT / "precision-gate" / "scripts" / "run_npu_benchmark.py"
     output = tmp_path / "npu_benchmark.json"
     result = subprocess.run(
         [
@@ -309,7 +317,7 @@ def test_npu_benchmark_dry_run_records_requested_device(tmp_path: Path) -> None:
 
 
 def test_triton_precision_dry_run_wires_static_checker(tmp_path: Path) -> None:
-    script = SKILL_ROOT / "scripts" / "run_npu_benchmark.py"
+    script = SKILL_ROOT / "precision-gate" / "scripts" / "run_npu_benchmark.py"
     output = tmp_path / "triton_precision.json"
     result = subprocess.run(
         [
@@ -347,7 +355,7 @@ def test_triton_precision_dry_run_wires_static_checker(tmp_path: Path) -> None:
 
 
 def test_triton_static_failure_blocks_npu_precision(tmp_path: Path) -> None:
-    script = SKILL_ROOT / "scripts" / "run_npu_benchmark.py"
+    script = SKILL_ROOT / "precision-gate" / "scripts" / "run_npu_benchmark.py"
     output = tmp_path / "triton_precision_failure.json"
     result = subprocess.run(
         [
@@ -377,7 +385,7 @@ def test_triton_static_failure_blocks_npu_precision(tmp_path: Path) -> None:
 
 
 def test_triton_host_fallback_blocks_npu_precision(tmp_path: Path) -> None:
-    script = SKILL_ROOT / "scripts" / "run_npu_benchmark.py"
+    script = SKILL_ROOT / "precision-gate" / "scripts" / "run_npu_benchmark.py"
     output = tmp_path / "triton_host_fallback.json"
     result = subprocess.run(
         [
@@ -438,7 +446,7 @@ profile:
 """,
         encoding="utf-8",
     )
-    script = SKILL_ROOT / "scripts" / "summarize_profile.py"
+    script = SKILL_ROOT / "performance-profile-ascend" / "scripts" / "summarize_profile.py"
     result = subprocess.run(
         [sys.executable, str(script), "--input", str(profile), "--strict"],
         cwd=ROOT,

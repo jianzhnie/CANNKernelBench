@@ -16,18 +16,18 @@
 | 能力层 | 首选来源 | 在 CANNKernelBench 中的用途 | 复用方式 |
 |---|---|---|---|
 | 任务契约 | CANNKernelBench + KDA task contract | 固定函数签名、shape、dtype、属性、Golden、公开和隐藏测例 | 直接复用仓库已有 `tasks` |
-| 任务审查 | KDA `task-review` | 在实现前检查 workload 覆盖、入口 wiring、baseline fidelity 和门禁准备度 | 本地化为 `task-review`，在 `candidate_implementation` 前强制运行 |
-| Ascend C 环境和 API | CANNBot `ascendc-env-check`、`ascendc-docs-search`、`ascendc-api-best-practices` | 检测 910C、CANN、编译器、API 和版本限制 | 本地化为 `ascendc-environment`，绑定 910C 检查脚本 |
-| 算子设计 | CANNBot `ascendc-ops-architect`、`ascendc-tiling-design`、`ascendc-simt-tiling-design` | 生成 Host Tiling、Device Kernel、数据布局和流水方案 | 本地化为 `operator-design`，输出适配 CANNKernelBench 的设计文档 |
-| 精度验证 | CANNBot `ascendc-st-design`、`ascendc-whitebox-design`、`ascendc-precision-debug`、`ops-precision-standard` | 生成边界用例、白盒用例、误差阈值和失败诊断 | 本地化为 `precision`，接入 `golden.py` 和本项目验证脚本 |
-| 性能优化 | CANNBot `ops-perf-optimize`、`ops-profiling`、`ascendc-performance-best-practices` | 基线采集、瓶颈分析、逐用例调优和回归 | 本地化为 `performance`，改用 `msprof` 和项目 benchmark |
-| 自演进搜索 | ForgeKernel 的 reference promotion、milestone、hardware KB、lever pricing | 保存候选、分阶段改动、晋级新基线和沉淀硬件经验 | 本地化为 `candidate-evolution`，Profiler 改成 Ascend 工具链 |
+| 任务审查 | KDA `task-contract-review` | 在实现前检查 workload 覆盖、入口 wiring、baseline fidelity 和门禁准备度 | 本地化为 `task-contract-review`，在 `candidate_implementation` 前强制运行 |
+| Ascend C 环境和 API | CANNBot `ascendc-env-check`、`ascendc-docs-search`、`ascendc-api-best-practices` | 检测 910C、CANN、编译器、API 和版本限制 | 本地化为 `environment-ascend-910c`，绑定 910C 检查脚本 |
+| 算子设计 | CANNBot `ascendc-ops-architect`、`ascendc-tiling-design`、`ascendc-simt-tiling-design` | 生成 Host Tiling、Device Kernel、数据布局和流水方案 | 本地化为 `design-ascend-910c`，输出适配 CANNKernelBench 的设计文档 |
+| 精度验证 | CANNBot `ascendc-st-design`、`ascendc-whitebox-design`、`ascendc-precision-debug`、`ops-precision-standard` | 生成边界用例、白盒用例、误差阈值和失败诊断 | 本地化为 `precision-gate`，接入 `golden.py` 和本项目验证脚本 |
+| 性能优化 | CANNBot `ops-perf-optimize`、`ops-profiling`、`ascendc-performance-best-practices` | 基线采集、瓶颈分析、逐用例调优和回归 | 本地化为 `performance-profile-ascend`，改用 `msprof` 和项目 benchmark |
+| 自演进搜索 | ForgeKernel 的 reference promotion、milestone、hardware KB、lever pricing | 保存候选、分阶段改动、晋级新基线和沉淀硬件经验 | 本地化为 `candidate-lifecycle`，Profiler 改成 Ascend 工具链 |
 | Agent 编排 | KDA 的 task contract、isolated judge、Ralph Loop、Flame Chase | 并行候选、隔离评测、失败回滚、工作流比较 | 本地化为任务契约、候选演进和总编排 Skills，Judge 使用 CANNKernelBench 门禁 |
 | 评测交付 | CANNKernelBench `tools/benchmarks`、`tools/rsi`、`tools/packaging` | CPU 对拍、NPU benchmark、后端矩阵、HAP 估算、ZIP 校验 | 直接复用现有脚本 |
 | 经验沉淀 | CANNBot Knowledge、Sentry | 保存 API 结论、Profile 证据、失败原因和可复用策略 | 以知识卡和 run 记录形式接入 |
 
 该组合已经本地化并配置在 [`config/agent_workflow.yaml`](../../config/agent_workflow.yaml)。总编排入口是
-[`operator-workflow`](../../.agents/skills/operator-workflow/SKILL.md)，各专项 Skill 位于同级 `.agents/skills/` 目录。
+[`workflow-orchestration`](../../.agents/skills/workflow-orchestration/SKILL.md)，各专项 Skill 位于同级 `.agents/skills/` 目录。
 910C 硬件身份统一由 [`config/hardware_910c.yaml`](../../config/hardware_910c.yaml) 提供，
 环境、契约、Profile 和候选门禁脚本位于 Skill 的 `scripts/` 目录。
 
@@ -511,12 +511,12 @@ performance_ladder:
 ```text
 CANNKernelBench/
 ├── .agents/skills/
-│   └── operator-workflow/
+│   └── workflow-tools/
 │       ├── SKILL.md
 │       ├── references/
-│       │   ├── task-contract.md
+│       │   ├── task-contract-review/
 │       │   ├── backend-routing.md
-│       │   ├── precision-gates.md
+│       │   ├── precision-gate/
 │       │   ├── 910c-profile-schema.md
 │       │   ├── promotion-policy.md
 │       │   └── packaging-policy.md
@@ -547,29 +547,27 @@ CANNKernelBench/
 
 | 项目专属入口 | 输入 | 输出 |
 |---|---|---|
-| `task-contract` | `tasks/<level>/<op>` | `task_card.yaml`、设计约束和验证命令 |
-| `task-review` | `task_card.yaml` 和四份契约文件 | workload、入口、baseline 和精度门禁审查 |
-| `backend-router` | 算子类型、shape、目标硬件 | Ascend C / Triton / TileLang 路线建议 |
-| `ascendc-design` | `desc.md`、`proto.yaml`、Profile | Tiling、数据布局、Host/Device 设计 |
+| `task-contract-review` | `tasks/<level>/<op>`、task card | 契约冻结、workload、入口、baseline 和独立 judge 审查 |
+| `design-ascend-910c` | `desc.md`、`proto.yaml`、Profile | backend 路线、Tiling、数据布局和 Host/Device 设计 |
+| `backend-ascendc-910c` | Ascend C 候选 | 编译、运行和原生 Ascend C 证据 |
+| `backend-triton-910c` | Triton 候选 | AST、launch 和 Triton-Ascend 证据 |
+| `backend-tilelang-910c` | TileLang 候选 | schedule、编译和 smoke 证据 |
 | `precision-gate` | 候选实现和 Golden | 逐 case 精度报告、失败分类 |
-| `npu-profiling` | 编译后的候选和 benchmark case | 910C Profile 摘要和瓶颈判断 |
-| `rsi-controller` | baseline、candidate、campaign | keep / discard / rollback / promote |
-| `packaging-gate` | winner 代码 | wheel、ZIP、结构校验和安装验证 |
-| `knowledge-writer` | 完整 run 证据 | 可复用知识卡和失败边界 |
+| `performance-profile-ascend` | 编译后的候选和 benchmark case | 910C Profile 摘要和瓶颈判断 |
+| `candidate-lifecycle` | baseline、candidate、campaign | keep / discard / rollback / promote |
+| `delivery-knowledge` | winner 代码和完整 run 证据 | wheel、ZIP、结构校验、知识卡和失败边界 |
 
 ### 7.2 推荐的 Skill 执行顺序
 
 ```mermaid
 flowchart TD
-    A[ascendc-env-check] --> B[task-contract]
-    B --> C[task-review]
-    C --> D[ascendc-ops-architect]
-    D --> E[ascendc-tiling-design]
-    E --> F[precision-gate]
-    F --> G[ops-profiling]
-    G --> H[rsi-controller]
-    H --> I[packaging-gate]
-    I --> J[knowledge-writer]
+    A[environment-ascend-910c] --> B[task-contract-review]
+    B --> C[design-ascend-910c]
+    C --> D[backend route]
+    D --> E[precision-gate]
+    E --> F[performance-profile-ascend]
+    F --> G[candidate-lifecycle]
+    G --> H[delivery-knowledge]
 ```
 
 对于 Level 1 和 Level 2，可以将 `triton-op-designer` 放在 `ascendc-tiling-design` 前面，用于快速验证算法和边界。对于 Level 3–5，应先做 Ascend C、CATLASS、CANNBot-DSL 或 PyPTO 方案设计，再进入实现。

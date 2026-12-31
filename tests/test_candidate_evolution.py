@@ -140,7 +140,7 @@ def test_resume_cli_snapshot_is_json(tmp_path: Path) -> None:
 
 def test_promotion_blocks_open_placeholder_ledger(tmp_path: Path) -> None:
     script_path = (
-        ROOT / ".agents" / "skills" / "operator-workflow" / "scripts" / "promote_candidate.py"
+        ROOT / ".agents" / "skills" / "candidate-lifecycle" / "scripts" / "promote_candidate.py"
     )
     spec = importlib.util.spec_from_file_location("promote_candidate", script_path)
     assert spec is not None and spec.loader is not None

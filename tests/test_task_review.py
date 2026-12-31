@@ -14,7 +14,7 @@ from tools.workflow_config import load_workflow_config
 
 ROOT = Path(__file__).parents[1]
 REVIEW_SCRIPT = (
-    ROOT / ".agents" / "skills" / "operator-workflow" / "scripts" / "review_task_card.py"
+    ROOT / ".agents" / "skills" / "task-contract-review" / "scripts" / "review_task_card.py"
 )
 
 

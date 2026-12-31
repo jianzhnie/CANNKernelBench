@@ -72,11 +72,11 @@ def task_card(
         },
         "validation": {
             "cpu_command": (
-                "python3 .agents/skills/operator-workflow/scripts/"
+                "python3 .agents/skills/precision-gate/scripts/"
                 "run_contract_gate.py"
             ),
             "npu_command": (
-                "python3 .agents/skills/operator-workflow/scripts/"
+                "python3 .agents/skills/precision-gate/scripts/"
                 f"run_npu_benchmark.py --backend {route['primary']} "
                 f"--operator {operator} --validate-first"
             ),

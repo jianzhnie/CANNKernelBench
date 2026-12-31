@@ -73,6 +73,29 @@ def _validate_execution_policy(execution: dict[str, Any]) -> None:
     """Validate trial-loop and per-device NPU scheduling policy."""
 
     trial_loop = _require_mapping(execution, "trial_loop")
+    architecture = _require_mapping(execution, "rsi_architecture")
+    if architecture.get("version") != 1:
+        raise ValueError("execution.rsi_architecture.version must be 1")
+    if architecture.get("model") != "two_plane":
+        raise ValueError("execution.rsi_architecture.model must be two_plane")
+    if architecture.get("control_plane") != "campaign":
+        raise ValueError("execution.rsi_architecture.control_plane must be campaign")
+    if architecture.get("data_plane") != "isolated_candidate":
+        raise ValueError("execution.rsi_architecture.data_plane must be isolated_candidate")
+    if architecture.get("baseline_policy") != "immutable_and_judged":
+        raise ValueError("execution.rsi_architecture.baseline_policy is invalid")
+    if architecture.get("candidate_policy") != "one_lever_per_trial":
+        raise ValueError("execution.rsi_architecture.candidate_policy is invalid")
+    if architecture.get("device_policy") != "exclusive_per_device":
+        raise ValueError("execution.rsi_architecture.device_policy is invalid")
+    gate_order = architecture.get("gate_order")
+    if not isinstance(gate_order, list) or len(gate_order) < 5 or len(set(gate_order)) != len(gate_order):
+        raise ValueError("execution.rsi_architecture.gate_order must be a unique ordered list")
+    if gate_order[0] != "environment" or gate_order[-1] != "knowledge":
+        raise ValueError("execution.rsi_architecture.gate_order must start at environment and end at knowledge")
+    for key in ("compile", "runtime", "precision", "performance", "infrastructure"):
+        if not isinstance(architecture.get("failure_routing", {}).get(key), str):
+            raise ValueError(f"execution.rsi_architecture.failure_routing.{key} is required")
     max_trials = trial_loop.get("max_trials")
     if isinstance(max_trials, bool) or not isinstance(max_trials, int) or max_trials < 1:
         raise ValueError("execution.trial_loop.max_trials must be a positive integer")

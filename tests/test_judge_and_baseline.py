@@ -16,11 +16,12 @@ from tools.rsi.create_task_cards import operator_modules, task_card
 from tools.workflow_config import load_hardware_config, load_workflow_config
 
 ROOT = Path(__file__).parents[1]
-SCRIPT_ROOT = ROOT / ".agents" / "skills" / "operator-workflow" / "scripts"
+SCRIPT_ROOT = ROOT / ".agents" / "skills" / "task-contract-review" / "scripts"
+PERFORMANCE_SCRIPT_ROOT = ROOT / ".agents" / "skills" / "performance-profile-ascend" / "scripts"
 
 
 def load_script(name: str):
-    path = SCRIPT_ROOT / name
+    path = (PERFORMANCE_SCRIPT_ROOT if name == "validate_baseline.py" else SCRIPT_ROOT) / name
     spec = importlib.util.spec_from_file_location(path.stem, path)
     if spec is None or spec.loader is None:
         raise AssertionError(f"could not load {path}")
@@ -169,7 +170,7 @@ def test_baseline_cli_writes_integrity_report(tmp_path: Path) -> None:
     result = subprocess.run(
         [
             sys.executable,
-            str(SCRIPT_ROOT / "validate_baseline.py"),
+            str(PERFORMANCE_SCRIPT_ROOT / "validate_baseline.py"),
             "--baseline",
             str(baseline_path),
             "--task-card",

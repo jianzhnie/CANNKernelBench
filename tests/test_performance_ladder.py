@@ -7,7 +7,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).parents[1]
-SKILL_ROOT = ROOT / ".agents" / "skills" / "operator-workflow"
+SKILL_ROOT = ROOT / ".agents" / "skills" / "performance-profile-ascend"
 
 
 def profile_text(ladder: str) -> str:
