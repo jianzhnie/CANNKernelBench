@@ -1,22 +1,20 @@
-# Task contract
+# 任务契约
 
-`tasks/<level>/<operator>/` is the immutable input for a campaign.
-Read these files before designing or editing an implementation.
+`tasks/<level>/<operator>/` 是 campaign 的不可变输入。设计或编辑实现前必须先读取这些文件。
 
-| File | Contract responsibility |
+| 文件 | 契约职责 |
 | --- | --- |
-| `desc.md` | Operator semantics and constraints |
-| `proto.yaml` | Function signature, inputs, outputs, attributes, and dtypes |
-| `cases.yaml` | Public cases, value ranges, shapes, and case metadata |
-| `golden.py` | Independent reference used by contract validation |
+| `desc.md` | 算子语义和约束 |
+| `proto.yaml` | 函数签名、输入、输出、属性和 dtype |
+| `cases.yaml` | 公开测例、值域、shape 和测例元数据 |
+| `golden.py` | 契约校验使用的独立参考实现 |
 
-Create a task card with these fields before implementation.
+实现前创建任务卡，至少包含以下字段。
 
-- `operator`, `level`, and `target_hardware`
-- contract file paths and a content hash
-- selected backend and fallback route
-- precision and performance commands
-- holdout policy and artifact directory
+- `operator`、`level` 和 `target_hardware`
+- 契约文件路径和内容哈希
+- 选定后端和备用路由
+- 精度和性能命令
+- holdout 策略和 artifact 目录
 
-A task card can describe an experiment, but it never replaces the official
-contract. Keep hidden or holdout cases outside the candidate source tree.
+任务卡可以描述实验，但不能替代官方契约。隐藏或 holdout 测例必须留在候选源码树之外。

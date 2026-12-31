@@ -1,19 +1,15 @@
-# Backend routing
+# 后端路由
 
-The routing table in `config/agent_workflow.yaml` is the default. Change the
-route only when a task card records the reason and evidence.
+`config/agent_workflow.yaml` 中的路由表是默认选择。只有任务卡记录原因和证据后，才能改变路由。
 
-| Level | Primary | Fallback | Design emphasis |
+| Level | 主后端 | 备用后端 | 设计重点 |
 | --- | --- | --- | --- |
-| Level 1 | Triton-Ascend | Ascend C | Fast boundary validation and simple vector paths |
-| Level 2 | Ascend C | Triton-Ascend | Reductions, indexing, tails, and synchronization |
-| Level 3 | Ascend C | TileLang-Ascend | Cube/Vector layout, quantization, and workspace |
-| Level 4 | Ascend C | TileLang-Ascend | Fusion boundaries, KV layout, and state pipelines |
-| Level 5 | Ascend C | TileLang-Ascend | Sparse indexing, recursive state, and chunk scheduling |
+| Level 1 | Triton-Ascend | Ascend C | 快速边界验证和简单向量路径 |
+| Level 2 | Ascend C | Triton-Ascend | 归约、索引、尾块和同步 |
+| Level 3 | Ascend C | TileLang-Ascend | Cube/Vector 布局、量化和 workspace |
+| Level 4 | Ascend C | TileLang-Ascend | 融合边界、KV 布局和状态流水 |
+| Level 5 | Ascend C | TileLang-Ascend | 稀疏索引、递归状态和 chunk 调度 |
 
-`torch` remains the precision reference. `torch_npu` is a bring-up route. A
-backend is native only when it has a backend-specific implementation and the
-backend matrix reports `native`.
+`torch` 仍然是精度参考。reference adapter 只能用于已声明的对拍或 bring-up，不能作为 native 性能结论。只有具备后端专属实现且 backend matrix 报告为 `native` 时，后端才算原生实现。
 
-For each candidate, record the selected route, source paths, device assumptions,
-layout decision, tiling decision, and the reason the fallback was not selected.
+每个候选都要记录选定路由、源码路径、设备假设、布局决定、Tiling 决定，以及没有选择备用后端的原因。

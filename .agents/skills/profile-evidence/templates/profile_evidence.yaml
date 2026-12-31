@@ -1,0 +1,36 @@
+schema_version: 1
+run_id: 20261229-exp-001
+operator: exp
+backend: ascendc
+commit: abc123
+execution_identity_artifact: gates/execution_identity.json
+hardware:
+  soc: Ascend910C
+  target_hardware: 910c
+  cann_version: <from config/hardware_910c.yaml>
+  device: npu:0
+  frequency_mhz: 1800
+workload:
+  shape: [1024, 4096]
+  dtype: float16
+source:
+  path: kernel/ascendc/exp.py
+  sha256: 0000000000000000000000000000000000000000000000000000000000000000
+binary:
+  path: build/exp.so
+  sha256: 0000000000000000000000000000000000000000000000000000000000000000
+loaded:
+  path: build/exp.so
+  sha256: 0000000000000000000000000000000000000000000000000000000000000000
+timing:
+  basis: device
+  boundary: complete_call
+  unit: us
+  warmup: 20
+  iterations: 100
+  synchronization: device_event
+  samples_us: [3.8, 3.9, 3.9, 3.8]
+profile:
+  tool: msprof
+  raw_files: [profiles/msprof.csv]
+  summary_file: profiles/profile_summary.json

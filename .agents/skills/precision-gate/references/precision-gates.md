@@ -1,22 +1,13 @@
-# Precision gates
+# 精度门禁
 
-Run gates in this order. Each gate writes evidence under the campaign artifact
-root.
+按以下顺序执行门禁，每个门禁都要在 campaign artifact 根目录写入证据。
 
-1. **Static contract**. The operator is exported and its signature matches the
-   task contract.
-2. **CPU Golden**. Run every bounded public case against `golden.py` with
-   `tools.benchmarks.validate_all_cpu`.
-3. **NPU precision**. Run the same bounded cases on `npu:0` and compare output
-   structure, shape, dtype, and values.
-4. **Boundary and special values**. Keep NaN, Inf, empty, non-contiguous,
-   integer-index, tail, and zero-size cases explicit.
-5. **Holdout**. Run private or generated cases without exposing them to the
-   candidate implementation.
+1. **静态契约**。确认算子已导出，函数签名与任务契约一致。
+2. **CPU Golden**。使用 `tools.benchmarks.validate_all_cpu`，让每个受限公开测例对拍 `golden.py`。
+3. **NPU 精度**。在 `npu:0` 执行相同的受限测例，比较输出结构、shape、dtype 和数值。
+4. **边界与特殊值**。明确保留 NaN、Inf、空输入、非连续输入、整数索引、尾块和零尺寸测例。
+5. **Holdout**。执行私有或生成的测例，但不能把这些测例暴露给候选实现。
 
-A skipped case is recorded as `skip` and does not increase the pass count. A
-known baseline failure can be recorded as `known_baseline_failure` only with a
-reproducible baseline report and no candidate regression.
+跳过的测例记录为 `skip`，不能增加通过数量。已知 baseline 失败只有在存在可复现的 baseline 报告且候选没有引入回归时，才能记录为 `known_baseline_failure`。
 
-Use the repository tolerance policy as the default. Any operator-specific
-threshold must be recorded in the task card and final report.
+默认使用仓库的容差策略。算子专属阈值必须写入任务卡和最终报告。

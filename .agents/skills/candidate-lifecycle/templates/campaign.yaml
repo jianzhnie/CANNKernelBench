@@ -4,7 +4,7 @@ operator: <operator>
 level: <level>
 target_hardware: 910c
 soc: Ascend910C
-cann_version: 9.1.0
+cann_version: <from config/hardware_910c.yaml>
 backend: ascendc
 reference:
   module: tasks/<level>/<operator>/golden.py

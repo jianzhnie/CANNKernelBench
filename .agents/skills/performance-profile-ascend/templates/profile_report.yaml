@@ -3,7 +3,7 @@ operator: <operator>
 case_id: 0
 soc: Ascend910C
 target_hardware: 910c
-cann: 9.1.0
+cann: <from config/hardware_910c.yaml>
 firmware: unknown
 driver: unknown
 commit: <git-sha>

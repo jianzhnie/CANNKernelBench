@@ -28,6 +28,9 @@ gates:
   compile_pass: false
   runtime_pass: false
   precision_pass: false
+  execution_identity_pass: false
+  performance_acceptance_pass: false
+  profile_evidence_pass: false
   package_pass: false
 no_regression: false
 repeated_runs: 0
@@ -37,6 +40,9 @@ artifacts:
   task_card: <task_card.yaml>
   cpu_contract: <cpu_contract.json>
   npu_precision: <npu_precision.json>
+  execution_identity: <execution_identity.json>
+  performance_acceptance: <performance_acceptance.json>
+  profile_evidence: <profile_evidence.json>
   profile_summary: <profile_summary.json>
   delivery: <delivery.json>
   resume_snapshot: <resume_snapshot.json>

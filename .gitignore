@@ -256,7 +256,7 @@ profiling/
 /.codex/
 /asc-devkit
 /cann-samples
-
+.agents/skills/third_party/
 # Keep generated Python caches ignored after the skill-link exceptions above.
 **/__pycache__/
 *.py[codz]

@@ -16,7 +16,15 @@ license: Apache-2.0-derived
 
 ```bash
 python3 .agents/skills/task-contract-review/scripts/validate_task_card.py \
-  --input <task_card.yaml> --strict
+  --input <task_card.yaml> --strict --output <task_card.validation.json>
+```
+
+任务卡通过结构校验后，再运行只读审查入口。
+
+```bash
+python3 .agents/skills/task-contract-review/scripts/review_task_card.py \
+  --input <task_card.yaml> --strict \
+  --output <task_review.json>
 ```
 
 公开和 holdout case 必须保留在 card 中，隐藏数据不能复制到候选 worktree。reference adapter 和原生 Ascend 覆盖必须分开记录。
@@ -31,10 +39,11 @@ python3 .agents/skills/task-contract-review/scripts/validate_task_card.py \
 
 ```bash
 python3 .agents/skills/task-contract-review/scripts/validate_judge.py \
-  --task-card <task_card.yaml> --output <gates/judge_definition.json>
+  --task-card <task_card.yaml> --calibration <judge_calibration.json> \
+  --require-calibration --output <gates/judge_definition.json>
 ```
 
-校准后使用 `--calibration <calibration.json> --require-calibration`。签名、输出数量、shape、dtype、官方输入组、contract digest 或容差不匹配都属于硬失败。
+校准后使用 `--calibration <judge_calibration.json> --require-calibration`。签名、输出数量、shape、dtype、官方输入组、contract digest 或容差不匹配都属于硬失败。
 
 ## 边界
 

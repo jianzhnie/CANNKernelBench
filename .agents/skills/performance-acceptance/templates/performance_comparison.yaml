@@ -1,0 +1,23 @@
+schema_version: 1
+operator: exp
+backend: ascendc
+precision_pass: true
+hardware:
+  soc: Ascend910C
+  target_hardware: 910c
+  cann_version: <from config/hardware_910c.yaml>
+timing:
+  basis: device
+  boundary: complete_call
+  unit: us
+  warmup: 20
+  iterations: 100
+  synchronization: device_event
+acceptance:
+  noise_floor_ratio: 0.02
+cases:
+  - case_id: 1
+    baseline:
+      samples_us: [4.0, 4.1, 3.9, 4.0]
+    candidate:
+      samples_us: [3.8, 3.9, 3.9, 3.8]

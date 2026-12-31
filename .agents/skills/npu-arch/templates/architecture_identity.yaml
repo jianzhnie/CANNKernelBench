@@ -1,0 +1,18 @@
+schema_version: 1
+soc: Ascend910C
+target_hardware: 910c
+architecture: A3
+soc_version: ASCEND910B
+npu_arch: DAV_2201
+npu_arch_value: 2201
+arch_directory: arch22
+arch_token: dav-c220
+compile_macro: __NPU_ARCH__=2201
+confidence: family_mapping
+runtime_query:
+  cur_npu_arch: null
+  soc_version: null
+  core_num_aic: null
+  core_num_aiv: null
+  core_mem_size: null
+evidence_files: []

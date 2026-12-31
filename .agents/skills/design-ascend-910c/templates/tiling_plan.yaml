@@ -1,0 +1,39 @@
+schema_version: 1
+operator: exp
+category: elementwise
+target_hardware:
+  soc: Ascend910C
+  target_hardware: 910c
+  architecture: A3
+  ub_bytes: 196608
+  ub_source: config/hardware_910c.yaml and local CANN evidence
+multicore:
+  axis: flattened_elements
+  total_work: 4096
+  core_count: 4
+  per_core_work: [1024, 1024, 1024, 1024]
+  tail_policy: clamp the last tile to valid elements
+ub:
+  tile_elements: 512
+  chunk_formula: min(tile_elements, remaining_elements)
+  alignment_bytes: 32
+  budget_bytes: 196608
+  used_bytes: 65536
+  utilization: 0.3333333333
+buffers:
+  - name: in_queue
+    purpose: input tile
+    bytes: 32768
+    life_start: load
+    life_end: compute
+    reuse_with: tmp_buf
+branches:
+  - condition: elements are not aligned to tile_elements
+    route: tail_tile
+    cases: [tail_shape]
+reduction:
+  axis: no reduction
+  partial_merge: no reduction
+evidence_files:
+  - design/decision.md
+  - tasks/level1/exp/cases.yaml

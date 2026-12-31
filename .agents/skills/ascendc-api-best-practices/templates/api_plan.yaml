@@ -1,0 +1,17 @@
+schema_version: 1
+operator: <operator>
+target_hardware: 910c
+soc: Ascend910C
+cann_version: <from config/hardware_910c.yaml>
+arch_token: dav-c220
+architecture_evidence: .artifacts/rsi/<operator>/<campaign>/gates/npu_architecture.json
+apis:
+  - name: DataCopyPad
+    side: kernel
+    doc_reference: <current-devkit-doc>
+    signature_verified: false
+    restriction_verified: false
+    architecture_verified: false
+    compile_smoke: <command-or-artifact>
+    precision_case: <case-id>
+    evidence: []

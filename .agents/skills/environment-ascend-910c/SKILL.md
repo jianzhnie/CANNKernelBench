@@ -8,7 +8,8 @@ license: CANN-OSL-2.0-derived
 
 ## 适用范围
 
-用于 campaign 启动和晋升前的环境确认。只读环境，不修改 SDK、驱动或项目源码。
+用于 campaign 启动时的环境确认，晋升前只复用并核对环境快照。只读环境，不修改 SDK、驱动或项目源码。
+该 Skill 合并了 `ascendc-env-check` 的设备查询规则。
 
 ## 执行命令
 
@@ -17,6 +18,7 @@ python3 .agents/skills/environment-ascend-910c/scripts/check_910c_env.py \
   --config config/hardware_910c.yaml --json
 python3 .agents/skills/environment-ascend-910c/scripts/check_910c_env.py \
   --config config/hardware_910c.yaml --strict --json
+python3 .agents/skills/environment-ascend-910c/scripts/query_device.py --json
 ```
 
 ## 必须确认
@@ -24,7 +26,10 @@ python3 .agents/skills/environment-ascend-910c/scripts/check_910c_env.py \
 - 设备身份为 `Ascend910C`，目标硬件为 `910c`，架构为 `A3`。
 - 记录 CANN、编译器、Python、torch、torch_npu、`npu-smi` 和 profile 工具版本。
 - 配置身份必须与实际设备一致，缺失信息记录为失败或未知。
-- A2/A3 经验只有在明确适用于 910C 或 `arch22` 时才可复用，禁止直接套用 A5/950 经验。
+- SoC 到 DAV 的映射由 `npu-arch` 负责，本 Skill 不自行推断架构。
+- 设备查询优先使用 `npu-smi info -m` 和 `npu-smi info -t ... -i <id>` 的稳定字段，不解析主表的列位置。
+- `npu-smi` 的 Chip Name 只能作为诊断线索，不能单独证明精确 SoC。需要更强身份时记录 `asys info -r=hardware` 或 `PlatformAscendC` 架构查询结果。
+- 记录 `ASCEND_HOME_PATH`、`ASCEND_OPP_PATH` 和 `LD_LIBRARY_PATH`，并在运行时错误报告中引用环境快照。
 
 ## 边界
 

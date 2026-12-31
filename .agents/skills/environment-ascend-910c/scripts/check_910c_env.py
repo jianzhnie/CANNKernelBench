@@ -6,7 +6,6 @@ import argparse
 import importlib.util
 import json
 import os
-import re
 import shutil
 import subprocess
 import sys
@@ -14,10 +13,11 @@ from pathlib import Path
 from typing import Any
 
 ROOT = Path(__file__).resolve().parents[4]
+SCRIPT_ROOT = Path(__file__).resolve().parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
-
-from tools.workflow_config import load_hardware_config
+if str(SCRIPT_ROOT) not in sys.path:
+    sys.path.insert(0, str(SCRIPT_ROOT))
 
 
 def command_status(command: str) -> dict[str, Any]:
@@ -28,14 +28,18 @@ def command_status(command: str) -> dict[str, Any]:
 
 
 def observed_chip_names(output: str | None) -> list[str]:
-    """Extract product names from the stable npu-smi table rows."""
+    """Extract product names from ``npu-smi info -m`` rows."""
 
     if not output:
         return []
-    return sorted(set(re.findall(r"\|\s*\d+\s+(Ascend[^\s|]+)\s+\|", output)))
+    from query_device import parse_model_output
+
+    return sorted({item["chip_name"] for item in parse_model_output(output)})
 
 
 def collect_status(config_path: str, probe_device: bool = False) -> dict[str, Any]:
+    from tools.workflow_config import load_hardware_config
+
     config = load_hardware_config(config_path)
     runtime = config["runtime"]
     commands = [runtime["compiler"], *runtime.get("required_commands", [])]
@@ -52,7 +56,7 @@ def collect_status(config_path: str, probe_device: bool = False) -> dict[str, An
     if npu_smi and probe_device:
         try:
             result = subprocess.run(
-                [npu_smi, "info"],
+                [npu_smi, "info", "-m"],
                 check=False,
                 capture_output=True,
                 text=True,
@@ -62,6 +66,7 @@ def collect_status(config_path: str, probe_device: bool = False) -> dict[str, An
                 "available": result.returncode == 0,
                 "returncode": result.returncode,
                 "output": result.stdout[-4000:] or result.stderr[-4000:],
+                "query": "npu-smi info -m",
             }
         except (OSError, subprocess.SubprocessError) as error:
             device_probe["error"] = str(error)
@@ -82,13 +87,19 @@ def collect_status(config_path: str, probe_device: bool = False) -> dict[str, An
             "set": bool(os.environ.get(ascend_home)),
             "path": os.environ.get(ascend_home),
         },
+        "environment": {
+            key: os.environ.get(key)
+            for key in ("ASCEND_HOME_PATH", "ASCEND_OPP_PATH", "LD_LIBRARY_PATH")
+        },
         "commands": command_checks,
         "optional_commands": optional_checks,
         "modules": modules,
         "device_probe": device_probe,
         "configuration_valid": True,
         "missing_commands": missing_commands,
-        "missing_optional_commands": [item["command"] for item in optional_checks if not item["available"]],
+        "missing_optional_commands": [
+            item["command"] for item in optional_checks if not item["available"]
+        ],
     }
 
 
@@ -97,7 +108,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--config", default="config/hardware_910c.yaml")
     parser.add_argument("--json", action="store_true")
     parser.add_argument("--probe-device", action="store_true")
-    parser.add_argument("--strict", action="store_true", help="fail when runtime prerequisites are absent")
+    parser.add_argument(
+        "--strict", action="store_true", help="fail when runtime prerequisites are absent"
+    )
     args = parser.parse_args(argv)
     try:
         status = collect_status(args.config, probe_device=args.probe_device or args.strict)
@@ -113,7 +126,9 @@ def main(argv: list[str] | None = None) -> int:
         print(f"ASCEND_HOME_PATH set: {'yes' if status['ascend_home']['set'] else 'no'}")
         for item in status["commands"]:
             print(f"{item['command']}: {'available' if item['available'] else 'missing'}")
-        print(f"npu-smi probe: {'pass' if status['device_probe'].get('available') else 'unavailable'}")
+        print(
+            f"npu-smi probe: {'pass' if status['device_probe'].get('available') else 'unavailable'}"
+        )
     if args.strict:
         if status["missing_commands"] or not status["ascend_home"]["set"]:
             return 1

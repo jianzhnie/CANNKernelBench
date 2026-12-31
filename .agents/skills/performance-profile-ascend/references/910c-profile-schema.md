@@ -1,7 +1,6 @@
-# 910C profile schema
+# 910C Profile 结构
 
-The minimum profile report is defined by `config/hardware_910c.yaml` and can be
-validated with `scripts/summarize_profile.py --strict`.
+最小 Profile 报告由 `config/hardware_910c.yaml` 定义，可使用 `scripts/summarize_profile.py --strict` 校验。
 
 ```yaml
 run_id: 20261228-rmsnorm-003
@@ -9,7 +8,7 @@ operator: rms_norm
 case_id: 17
 soc: Ascend910C
 target_hardware: 910c
-cann: 9.1.0
+cann: <from config/hardware_910c.yaml>
 firmware: unknown
 driver: unknown
 commit: <git-sha>
@@ -61,7 +60,4 @@ performance_ladder:
     reason: remaining gap is below the measured timing noise
 ```
 
-Missing metrics are `null`. Zero is reserved for a measured zero. The report
-must identify the hardware and commit that produced the evidence. Strict
-validation also requires the theoretical, reachable, and current ladder, with
-evidence for each level and an explicit gap attribution or stop decision.
+缺失指标必须写 `null`，零值只用于真实测得的零。报告必须标明产生证据的硬件和 commit。严格校验还要求存在 theoretical、reachable、current 三层性能阶梯，并为每层提供证据和明确的差距归因或停止决定。

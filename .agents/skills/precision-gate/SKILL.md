@@ -16,7 +16,11 @@ license: CANN-OSL-2.0-derived
 
 ## Triton 静态门禁
 
-Triton 路径必须检查 reduction、mask 中性值、fp32 累加、stride、autotune 和边界。原生候选必须存在 `triton.jit` kernel，公开入口必须到达它，且不能用 PyTorch 替代计算。`forbid_host_fallback` 开启时，任何 host fallback 都硬失败。
+Triton 路径必须遵守 [`backend-triton-910c`](../backend-triton-910c/SKILL.md) 的
+reduction、mask safe value、fp32 累加、contiguous/stride、autotune key 和边界规则。
+本 Skill 只负责在精度门禁前调用 AST checker。原生候选必须存在 `triton.jit` kernel，
+公开入口必须到达它，且不能用 PyTorch 替代计算。`forbid_host_fallback` 开启时，任何
+host fallback 都硬失败。
 
 ```bash
 python3 .agents/skills/precision-gate/scripts/validate_triton_impl.py \

@@ -42,6 +42,27 @@ def evaluate(
     for gate in ("compile_pass", "runtime_pass", "precision_pass", "package_pass"):
         if policy.get(f"required_{gate}", True) and gates.get(gate) is not True:
             errors.append(f"gate failed: {gate}")
+    candidate_root = manifest_path.parent if manifest_path else Path.cwd()
+    required_evidence = (
+        ("require_execution_identity", "execution_identity_pass", "execution_identity"),
+        ("require_performance_acceptance", "performance_acceptance_pass", "performance_acceptance"),
+        ("require_profile_evidence", "profile_evidence_pass", "profile_evidence"),
+    )
+    artifacts = candidate.get("artifacts")
+    for policy_key, gate_key, artifact_key in required_evidence:
+        if not policy.get(policy_key, False):
+            continue
+        if gates.get(gate_key) is not True:
+            errors.append(f"gate failed: {gate_key}")
+        artifact_path = artifacts.get(artifact_key) if isinstance(artifacts, dict) else None
+        if not isinstance(artifact_path, str) or not artifact_path.strip() or "<" in artifact_path:
+            errors.append(f"artifact is required: {artifact_key}")
+            continue
+        resolved_artifact = Path(artifact_path)
+        if not resolved_artifact.is_absolute():
+            resolved_artifact = candidate_root / resolved_artifact
+        if not resolved_artifact.is_file():
+            errors.append(f"artifact does not exist: {artifact_key}: {resolved_artifact}")
     if (
         candidate.get("soc") != hardware["soc"]
         or candidate.get("target_hardware") != hardware["target_hardware"]
@@ -63,10 +84,8 @@ def evaluate(
         errors.extend(f"lineage: {error}" for error in lineage_errors)
         if lineage.get("state") != "KEEP_PATCH":
             errors.append("lineage state must be KEEP_PATCH for promotion")
-    artifacts = candidate.get("artifacts")
     placeholder_path = artifacts.get("placeholder_ledger") if isinstance(artifacts, dict) else None
     if isinstance(placeholder_path, str) and placeholder_path and "<" not in placeholder_path:
-        candidate_root = manifest_path.parent if manifest_path else Path.cwd()
         ledger_path = Path(placeholder_path)
         if not ledger_path.is_absolute():
             ledger_path = candidate_root / ledger_path
