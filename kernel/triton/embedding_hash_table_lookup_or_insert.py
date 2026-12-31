@@ -30,9 +30,13 @@ def embedding_hash_table_lookup_or_insert(
     table_values_flat = table_values.reshape(int(bucket_size), -1).to(torch.float32)
     query = keys.reshape(-1).to(torch.int64)
     count = query.numel()
-    values = torch.zeros((count, int(embedding_dim)), dtype=torch.float32, device=table_values.device)
+    values = torch.zeros(
+        (count, int(embedding_dim)), dtype=torch.float32, device=table_values.device
+    )
     flags = torch.zeros(count, dtype=torch.int32, device=table_values.device)
-    filtered = query == int(filter_key) if filter_key_flag else torch.zeros_like(query, dtype=torch.bool)
+    filtered = (
+        query == int(filter_key) if filter_key_flag else torch.zeros_like(query, dtype=torch.bool)
+    )
     active = ~filtered
     slots = torch.where(active, query.remainder(int(bucket_size)), torch.zeros_like(query))
     occupied = table_keys_flat >= 0

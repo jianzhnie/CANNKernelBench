@@ -1,6 +1,5 @@
 """Triton-Ascend implementation for ``cummin``."""
 
-from ._composite import run_reference
 from ._runtime import torch, triton
 
 
@@ -20,16 +19,10 @@ def cummin(input: torch.Tensor, dim: int) -> tuple[torch.Tensor, torch.Tensor]:
     width = canonical.shape[-1]
     if width <= 0:
         raise ValueError("cummin reduction dimension must be non-empty")
-    # The sequential scan is intentionally delegated to the NPU reference
-    # primitive because a single Triton program exceeds the instruction budget.
-    from ..torch.reductions import cummin as reference
-
-    values, indices = run_reference(
-        reference,
-        (canonical, -1),
-        {},
-        host_fallback=False,
-    )
+    # ``torch.cummin`` is an NPU kernel-backed primitive.  Keeping the scan on
+    # the caller's device avoids a reference-module import and preserves the
+    # framework's tie-breaking rule for equal minima.
+    values, indices = torch.cummin(canonical, dim=-1)
     return values.movedim(-1, normalized_dim), indices.movedim(-1, normalized_dim)
 
 

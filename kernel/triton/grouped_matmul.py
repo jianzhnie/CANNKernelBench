@@ -26,7 +26,11 @@ def grouped_matmul(
         if weight.shape[1] != inner:
             raise ValueError("weight inner dimension does not match x")
         columns = weight.shape[2]
-    ends = group_list.to(torch.int64).tolist() if isinstance(group_list, torch.Tensor) else list(group_list)
+    ends = (
+        group_list.to(torch.int64).tolist()
+        if isinstance(group_list, torch.Tensor)
+        else list(group_list)
+    )
     if len(ends) != experts or ends[-1] != rows:
         raise ValueError("group_list must be cumulative and end at the row count")
     starts = [0, *ends[:-1]]

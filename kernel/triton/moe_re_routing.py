@@ -22,9 +22,18 @@ def moe_re_routing(
     if int(expert_token_num_per_rank.sum().item()) != count:
         raise ValueError("expert token counts must sum to the token count")
     counts = expert_token_num_per_rank.to(torch.int64)
-    source_starts = torch.cat((torch.zeros(1, dtype=torch.int64, device=tokens.device), counts.reshape(-1).cumsum(0)[:-1]))
-    destination_starts = torch.cat((torch.zeros(1, dtype=torch.int64, device=tokens.device), counts.transpose(0, 1).reshape(-1).cumsum(0)[:-1]))
-    block_ids = torch.repeat_interleave(torch.arange(ranks * experts, device=tokens.device), counts.reshape(-1))
+    source_starts = torch.cat(
+        (torch.zeros(1, dtype=torch.int64, device=tokens.device), counts.reshape(-1).cumsum(0)[:-1])
+    )
+    destination_starts = torch.cat(
+        (
+            torch.zeros(1, dtype=torch.int64, device=tokens.device),
+            counts.transpose(0, 1).reshape(-1).cumsum(0)[:-1],
+        )
+    )
+    block_ids = torch.repeat_interleave(
+        torch.arange(ranks * experts, device=tokens.device), counts.reshape(-1)
+    )
     offsets = torch.arange(count, device=tokens.device) - source_starts[block_ids]
     destinations = destination_starts[block_ids] + offsets
     gather_index = torch.empty(count, dtype=torch.int64, device=tokens.device)
@@ -37,7 +46,9 @@ def moe_re_routing(
     if expert_token_num_type == 1:
         expert_counts = expert_token_num_per_rank.sum(dim=0, dtype=expert_token_num_per_rank.dtype)
     else:
-        expert_counts = expert_token_num_per_rank.sum(dim=0, dtype=expert_token_num_per_rank.dtype).cumsum(0)
+        expert_counts = expert_token_num_per_rank.sum(
+            dim=0, dtype=expert_token_num_per_rank.dtype
+        ).cumsum(0)
     return permute_tokens, permute_scales, gather_index.to(torch.int32), expert_counts
 
 

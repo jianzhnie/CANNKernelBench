@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import torch
 
-from ._composite import run_reference
 from ._fft_conv import fft_conv_residual_kernel, triton
 
 
@@ -25,10 +24,6 @@ def fft_conv(u: torch.Tensor, k_filter: torch.Tensor, bias: torch.Tensor) -> tor
         raise ValueError("k_filter and bias shapes must match u")
     if not all(t.device == u.device for t in (k_filter, bias)):
         raise ValueError("all fft_conv tensors must use the same NPU")
-    if u.numel() > 1_000_000:
-        from ..torch.fft_conv import fft_conv as reference
-
-        return run_reference(reference, (u, k_filter, bias), {}, host_fallback=False)
     padded_length = 2 * length
     u_freq = torch.fft.rfft(u.contiguous(), n=padded_length)
     k_freq = torch.fft.rfft(k_filter.contiguous(), n=padded_length)

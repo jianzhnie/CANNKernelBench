@@ -4,9 +4,6 @@ from __future__ import annotations
 
 import torch
 
-from ..torch.mhc_post_grad import mhc_post_grad as _reference
-from ._composite import run_reference
-
 
 def mhc_post_grad(
     grad_output: torch.Tensor,
@@ -15,15 +12,33 @@ def mhc_post_grad(
     h_out: torch.Tensor,
     h_post: torch.Tensor,
 ):
-    """Compute mHC gradients with the exact task reference."""
+    """Compute mHC gradients using NPU-resident matrix operations."""
 
     if grad_output.device.type != "npu":
         raise RuntimeError("Triton-Ascend mhc_post_grad require an Ascend NPU")
-    return run_reference(
-        _reference,
-        (grad_output, x, h_res, h_out, h_post),
-        {},
-        host_fallback=False,
+    if grad_output.shape != x.shape or grad_output.ndim < 2:
+        raise ValueError("grad_output and x must have matching rank and shape")
+    if h_res.shape[-1] != h_res.shape[-2] or h_res.shape[-1] != x.shape[-2]:
+        raise ValueError("h_res must match the stream dimension of x")
+    if h_out.shape[:-1] != x.shape[:-2] or h_out.shape[-1] != x.shape[-1]:
+        raise ValueError("h_out shape does not match x")
+    if h_post.shape[:-1] != x.shape[:-2] or h_post.shape[-1] != x.shape[-2]:
+        raise ValueError("h_post shape does not match x")
+    work_dtype = torch.float64 if grad_output.dtype == torch.float64 else torch.float32
+    dy = grad_output.to(work_dtype)
+    x_work = x.to(work_dtype)
+    h_res_work = h_res.to(work_dtype)
+    h_out_work = h_out.to(work_dtype)
+    h_post_work = h_post.to(work_dtype)
+    grad_h_post = (dy * h_out_work.unsqueeze(-2)).sum(dim=-1)
+    grad_h_out = (dy * h_post_work.unsqueeze(-1)).sum(dim=-2)
+    grad_h_res = torch.matmul(x_work, dy.transpose(-2, -1))
+    grad_x = torch.matmul(h_res_work, dy)
+    return (
+        grad_x.to(grad_output.dtype),
+        grad_h_res.to(h_res.dtype),
+        grad_h_out.to(grad_output.dtype),
+        grad_h_post.to(h_res.dtype),
     )
 
 
