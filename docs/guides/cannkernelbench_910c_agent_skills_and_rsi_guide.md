@@ -118,7 +118,7 @@ soc: Ascend910C
 target_hardware: 910c
 architecture: A3
 cann_version: 9.2.5
-python_version: "3.12"
+python_version: "3.13"
 torch_version: "2.14"
 torch_npu_version: "2.14"
 runtime:

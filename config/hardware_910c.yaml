@@ -3,10 +3,18 @@ name: ascend910c_a3
 soc: Ascend910C
 target_hardware: 910c
 architecture: A3
-cann_version: 9.2.1
-python_version: "3.12"
+cann_version: 9.2.5
+python_version: "3.13"
 torch_version: "2.14"
 torch_npu_version: "2.14"
+tilelang_version: "0.1.4"
+triton_version: "3.6"
+triton_ascend_version: "3.6"
+environment:
+  setup_script: set_env.sh
+  install_root: /home/jianzhnie/llmtuner/Ascend/CANN9.2.5
+  conda_root: /home/jianzhnie/llmtuner/software/miniconda3
+  conda_env: cannbench
 device:
   default: npu:0
   require_npu: true

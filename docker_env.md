@@ -1,6 +1,27 @@
-# 容器实际运行环境
+# CANNKernelBench 环境记录
+
+## 默认开发环境
+
+开发命令统一从仓库根目录入口开始。该脚本是本项目的默认环境来源，配置文件中的
+`environment.setup_script` 也指向它。
+
+```bash
+source /home/jianzhnie/llmtuner/llm/CANNKernelBench/set_env.sh
+```
+
+环境对齐检查：
+
+```bash
+python3 .agents/skills/environment-ascend-910c/scripts/check_910c_env.py \
+  --config config/hardware_910c.yaml --json
+```
+
+下方容器表格是目标 NPU 容器的探测记录，用于构建和真机验证。它不改变本地开发入口。
+
+## 容器实际运行环境
 
 本文档只记录 `hyper-parallel-cann9.2-env` 容器的实际探测结果。版本字段来自容器内命令或 Python 包元数据。
+该容器记录使用 CANN 9.2.1，是历史验证快照，不替代当前根目录 `set_env.sh` 加载的 CANN 9.2.5 开发环境。
 
 ## 容器与镜像
 

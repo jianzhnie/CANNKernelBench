@@ -1,4 +1,4 @@
-.PHONY: help status check workflow-check contract-plan backend-matrix precision-cpu task-cards native-smoke test build clean
+.PHONY: help status check workflow-check env-check contract-plan backend-matrix precision-cpu task-cards native-smoke test build clean
 
 PYTHON ?= python3
 
@@ -8,6 +8,7 @@ help:
 		'  make status  Show the catalog and backend layout' \
 		'  make check   Validate task specs against the catalog' \
 		'  make workflow-check  Validate the 910C workflow configuration' \
+		'  make env-check  Load set_env.sh and validate the active 910C environment' \
 		'  make contract-plan   Preview the CPU contract gate command' \
 		'  make backend-matrix  Show native and adapter backend coverage' \
 		'  make precision-cpu   Run CPU precision alignment for official cases' \
@@ -25,7 +26,10 @@ check:
 
 workflow-check:
 	$(PYTHON) -m tools.workflow_config --check
-	$(PYTHON) .agents/skills/environment-ascend-910c/scripts/check_910c_env.py --json --probe-device
+	$(MAKE) env-check
+
+env-check:
+	bash -lc 'source ./set_env.sh && CANNKB_ENV_CHECK_JSON=1 cannkernelbench_check_env 1'
 
 contract-plan:
 	$(PYTHON) .agents/skills/precision-gate/scripts/run_contract_gate.py --dry-run

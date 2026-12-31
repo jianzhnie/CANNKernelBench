@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import importlib.util
+import importlib.metadata
 import json
 import os
 import shutil
@@ -27,6 +28,26 @@ def command_status(command: str) -> dict[str, Any]:
     return {"command": command, "available": path is not None, "path": path}
 
 
+def installed_version(distributions: tuple[str, ...]) -> str | None:
+    """Return the first installed distribution version without importing it."""
+
+    for distribution in distributions:
+        try:
+            return importlib.metadata.version(distribution)
+        except importlib.metadata.PackageNotFoundError:
+            continue
+    return None
+
+
+def version_matches(actual: str | None, expected: str) -> bool:
+    """Accept a configured public-version prefix such as 2.14 or 3.13."""
+
+    if not actual or not expected:
+        return False
+    public_actual = actual.split("+", 1)[0]
+    return public_actual == expected or public_actual.startswith(f"{expected}.")
+
+
 def observed_chip_names(output: str | None) -> list[str]:
     """Extract product names from ``npu-smi info -m`` rows."""
 
@@ -42,6 +63,7 @@ def collect_status(config_path: str, probe_device: bool = False) -> dict[str, An
 
     config = load_hardware_config(config_path)
     runtime = config["runtime"]
+    environment = config["environment"]
     commands = [runtime["compiler"], *runtime.get("required_commands", [])]
     optional_commands = runtime.get("optional_commands", [])
     command_checks = [command_status(command) for command in dict.fromkeys(commands)]
@@ -49,8 +71,36 @@ def collect_status(config_path: str, probe_device: bool = False) -> dict[str, An
     ascend_home = runtime.get("ascend_home_env", "ASCEND_HOME_PATH")
     modules = {
         name: importlib.util.find_spec(name) is not None
-        for name in ("torch", "torch_npu", "yaml")
+        for name in ("torch", "torch_npu", "tilelang", "triton", "yaml")
     }
+    versions = {
+        "python": {
+            "expected": str(config.get("python_version", "")),
+            "actual": f"{sys.version_info.major}.{sys.version_info.minor}.{sys.version_info.micro}",
+        },
+        "torch": {
+            "expected": str(config.get("torch_version", "")),
+            "actual": installed_version(("torch",)),
+        },
+        "torch_npu": {
+            "expected": str(config.get("torch_npu_version", "")),
+            "actual": installed_version(("torch-npu", "torch_npu")),
+        },
+        "tilelang": {
+            "expected": str(config.get("tilelang_version", "")),
+            "actual": installed_version(("tilelang",)),
+        },
+        "triton": {
+            "expected": str(config.get("triton_version", "")),
+            "actual": installed_version(("triton",)),
+        },
+        "triton_ascend": {
+            "expected": str(config.get("triton_ascend_version", "")),
+            "actual": installed_version(("triton-ascend",)),
+        },
+    }
+    for item in versions.values():
+        item["match"] = version_matches(item["actual"], item["expected"])
     npu_smi = shutil.which("npu-smi")
     device_probe: dict[str, Any] = {"available": False, "output": None}
     if npu_smi and probe_device:
@@ -82,6 +132,15 @@ def collect_status(config_path: str, probe_device: bool = False) -> dict[str, An
             "target_hardware": config["target_hardware"],
             "cann_version": config["cann_version"],
         },
+        "environment_setup": {
+            "script": environment["setup_script"],
+            "script_exists": (
+                Path(__file__).resolve().parents[4] / environment["setup_script"]
+            ).is_file(),
+            "install_root": environment["install_root"],
+            "conda_root": environment["conda_root"],
+            "conda_env": environment["conda_env"],
+        },
         "ascend_home": {
             "variable": ascend_home,
             "set": bool(os.environ.get(ascend_home)),
@@ -94,11 +153,15 @@ def collect_status(config_path: str, probe_device: bool = False) -> dict[str, An
         "commands": command_checks,
         "optional_commands": optional_checks,
         "modules": modules,
+        "versions": versions,
         "device_probe": device_probe,
         "configuration_valid": True,
         "missing_commands": missing_commands,
         "missing_optional_commands": [
             item["command"] for item in optional_checks if not item["available"]
+        ],
+        "version_mismatches": [
+            name for name, item in versions.items() if not item["match"]
         ],
     }
 
@@ -114,7 +177,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         status = collect_status(args.config, probe_device=args.probe_device or args.strict)
-    except (OSError, ValueError) as error:
+    except (OSError, ValueError, ModuleNotFoundError) as error:
         print(f"environment configuration failed: {error}", file=sys.stderr)
         return 2
     if args.json:
@@ -137,6 +200,12 @@ def main(argv: list[str] | None = None) -> int:
         if not status["device_probe"].get("model_match"):
             return 1
         if not status["modules"].get("torch_npu"):
+            return 1
+        if not status["modules"].get("tilelang"):
+            return 1
+        if not status["modules"].get("triton"):
+            return 1
+        if status["version_mismatches"]:
             return 1
     return 0
 

@@ -62,6 +62,13 @@ def load_hardware_config(path: str | Path = DEFAULT_HARDWARE_CONFIG) -> dict[str
         "target_hardware",
         "architecture",
         "cann_version",
+        "python_version",
+        "torch_version",
+        "torch_npu_version",
+        "tilelang_version",
+        "triton_version",
+        "triton_ascend_version",
+        "environment",
         "runtime",
         "profiling",
     }
@@ -72,6 +79,43 @@ def load_hardware_config(path: str | Path = DEFAULT_HARDWARE_CONFIG) -> dict[str
         raise ValueError("hardware config must target Ascend910C with target_hardware=910c")
     if payload["architecture"] != "A3":
         raise ValueError("hardware config must use architecture=A3 for Ascend910C")
+    for key in (
+        "cann_version",
+        "python_version",
+        "torch_version",
+        "torch_npu_version",
+        "tilelang_version",
+        "triton_version",
+        "triton_ascend_version",
+    ):
+        if not isinstance(payload[key], str) or not payload[key].strip():
+            raise ValueError(f"hardware config {key} must be a non-empty version string")
+    environment = payload["environment"]
+    if not isinstance(environment, dict):
+        raise ValueError("hardware config environment must be a mapping")
+    setup_script = environment.get("setup_script")
+    if not isinstance(setup_script, str) or not setup_script.strip():
+        raise ValueError("hardware config environment.setup_script must be a path")
+    setup_path = resolve_path(setup_script)
+    if not setup_path.is_file():
+        raise ValueError(f"environment setup script does not exist: {setup_script}")
+    if setup_path.resolve() != (ROOT / "set_env.sh").resolve():
+        raise ValueError("hardware config environment.setup_script must point to root set_env.sh")
+    if (
+        not isinstance(environment.get("install_root"), str)
+        or not environment["install_root"].strip()
+    ):
+        raise ValueError("hardware config environment.install_root must be a path")
+    if (
+        not isinstance(environment.get("conda_root"), str)
+        or not environment["conda_root"].strip()
+    ):
+        raise ValueError("hardware config environment.conda_root must be a path")
+    if (
+        not isinstance(environment.get("conda_env"), str)
+        or not environment["conda_env"].strip()
+    ):
+        raise ValueError("hardware config environment.conda_env must be non-empty")
     return payload
 
 
@@ -601,10 +645,12 @@ def _validate_frozen_skill_coverage(
 ) -> None:
     """Require every active local skill and workflow objective in campaign digests."""
 
+    hardware = load_hardware_config(payload["hardware_config"])
     required = {
         "tasks",
         "config/execution_goal.yaml",
         payload["hardware_config"],
+        hardware["environment"]["setup_script"],
         "config/agent_workflow.yaml",
     }
     required.update(skill["source"] for skill in skill_map.values())

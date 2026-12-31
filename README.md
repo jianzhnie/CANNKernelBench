@@ -8,7 +8,7 @@
   <a href="https://cannbench.com"><img alt="CANNBench" src="https://img.shields.io/badge/CANNBench-compatible-1F6FEB"></a>
   <img alt="Operators" src="https://img.shields.io/badge/operators-60-16A34A">
   <img alt="Levels" src="https://img.shields.io/badge/levels-1--5-7C3AED">
-  <img alt="Python" src="https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white">
+  <img alt="Python" src="https://img.shields.io/badge/Python-3.13-3776AB?logo=python&logoColor=white">
   <img alt="License" src="https://img.shields.io/badge/license-Apache--2.0-0F766E">
 </p>
 
@@ -51,7 +51,26 @@ Health       PASS
 
 ## 快速开始
 
-当前验证环境为 Python 3.12、CANN 9.2.1、Ascend 910、PyTorch 2.14 和 Triton-Ascend 3.2.1。容器清单、实测版本和可复现命令见 [`docker_env.md`](docker_env.md)。文档同时保留用户提供的目标版本与容器探测结果，二者有差异时以探测结果作为验证证据。
+开发环境统一通过仓库根目录的 [`set_env.sh`](set_env.sh) 加载。当前配置目标为 Python 3.13、CANN 9.2.5、Ascend 910C、PyTorch 2.14、Triton 3.6 和 Triton-Ascend 3.6。容器清单、实测版本和可复现命令见 [`docker_env.md`](docker_env.md)。
+
+```bash
+source /home/jianzhnie/llmtuner/llm/CANNKernelBench/set_env.sh
+```
+
+[TileLang-Ascend 官方仓库](https://github.com/tile-ai/tilelang-ascend)提供平台 wheel
+和源码构建方式。本项目不通过公共 PyPI 的同名 `tilelang` 包替代它。加载环境后可以安装本地 wheel：
+
+```bash
+cannkernelbench_install_tilelang_ascend /path/to/tilelang-*.whl
+```
+
+没有预构建 wheel 时，指定官方源码目录，脚本会执行 `build_wheel_ascend.sh`
+并安装生成的 wheel：
+
+```bash
+CANNKB_TILELANG_ASCEND_SOURCE=/path/to/tilelang-ascend \
+  cannkernelbench_install_tilelang_ascend
+```
 
 ```bash
 # 1. 查看项目布局并检查任务契约

@@ -13,6 +13,15 @@ license: CANN-OSL-2.0-derived
 
 ## 执行命令
 
+所有开发命令先加载仓库根目录的统一入口。不要分别 source 不同 CANN 安装目录的脚本。
+
+```bash
+source /home/jianzhnie/llmtuner/llm/CANNKernelBench/set_env.sh
+```
+
+该入口负责加载 CANN Toolkit、NNAL/ATB 和 `cannbench` Conda 环境。配置中的入口由
+`config/hardware_910c.yaml:environment.setup_script` 固定。
+
 ```bash
 python3 .agents/skills/environment-ascend-910c/scripts/check_910c_env.py \
   --config config/hardware_910c.yaml --json

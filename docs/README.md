@@ -51,7 +51,8 @@ docs/
 
 ## 环境记录
 
-当前容器的版本清单和环境探测命令维护在 [`docker_env.md`](../docker_env.md)。历史报告中的 CANN 9.1.0 数据保留为历史证据，不与 CANN 9.2.1 的新结果混合引用。
+默认开发环境由仓库根目录 [`set_env.sh`](../set_env.sh) 激活，硬件和 CANN 版本以
+[`config/hardware_910c.yaml`](../config/hardware_910c.yaml) 为准。容器版本清单和环境探测命令维护在 [`docker_env.md`](../docker_env.md)。历史报告中的 CANN 9.1.0 和 9.2.1 数据保留为历史证据，不与当前 CANN 9.2.5 配置混合引用。
 
 ## 本地目录约定
 

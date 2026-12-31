@@ -31,7 +31,11 @@
 
 ## 环境与命令
 
-先阅读 `docker_env.md`。容器名、CANN 版本和 Python 组件以当前环境文件及用户提供的运行环境为准，不要凭记忆写死版本。
+先加载仓库根目录的 `set_env.sh`。它是本项目开发环境的唯一激活入口，负责加载 CANN Toolkit、NNAL/ATB 和 `cannbench` Conda 环境。硬件、CANN 和 Python 版本以 `config/hardware_910c.yaml` 及环境检查结果为准。`docker_env.md` 只作为容器探测记录，不替代 `set_env.sh`。
+
+```bash
+source /home/jianzhnie/llmtuner/llm/CANNKernelBench/set_env.sh
+```
 
 共享目录是 `/home/jianzhnie/llmtuner`，离线 wheel 位于 `/home/jianzhnie/llmtuner/wheels/local`。需要在容器中执行命令时使用以下模式，并替换成当前环境文件中的容器名。
 

@@ -85,6 +85,7 @@ execution:
   - tasks
   - config/execution_goal.yaml
   - config/hardware_910c.yaml
+  - set_env.sh
   - config/agent_workflow.yaml
   - .agents/skills/workflow-orchestration
   - .agents/skills/environment-ascend-910c
