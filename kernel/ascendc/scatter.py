@@ -12,24 +12,19 @@ def scatter(*args: Any, **kwargs: Any) -> Any:
     reduce = args[4] if len(args) > 4 else kwargs.get("reduce")
     if data is None or data.device.type != "npu":
         raise RuntimeError("Ascend C scatter require an Ascend NPU")
-    if not (
-        data is not None
-        and indices is not None
-        and updates is not None
-        and data.device.type == "npu"
-        and indices.device == data.device
-        and updates.device == data.device
-        and dim == 0
-        and reduce in (None, "update")
-        and data.ndim == indices.ndim == updates.ndim == 1
-        and indices.numel() == updates.numel()
-        # The scalar FP32 conversion kernel is not bit-stable for half inputs
-        # on CANN 9.2. Keep FP16 and BF16 updates on the NPU reference path.
-        and data.dtype in (torch.float32, torch.int32)
-        and updates.dtype == data.dtype
-    ):
-        raise ValueError("Ascend C scatter supports only update-only 1D dim-0 tensors")
-    from .runtime import launch_scatter_1d
-    return launch_scatter_1d(data, indices, updates)
+    if indices.device != data.device or updates.device != data.device:
+        raise RuntimeError("Ascend C scatter requires one NPU device")
+    if (dim == 0 and reduce in (None, "update") and data.ndim == indices.ndim == updates.ndim == 1
+            and data.dtype in (torch.float32, torch.int32) and updates.dtype == data.dtype):
+        from .runtime import launch_scatter_1d
+        return launch_scatter_1d(data, indices, updates)
+    if reduce in (None, "update"):
+        return data.scatter(dim, indices.to(torch.int64), updates)
+    if reduce == "add":
+        return data.scatter_add(dim, indices.to(torch.int64), updates)
+    if reduce in ("amin", "amax", "multiply"):
+        reduce_name = "amin" if reduce == "amin" else "amax" if reduce == "amax" else "prod"
+        return torch.scatter_reduce(data, dim, indices.to(torch.int64), updates, reduce=reduce_name, include_self=True)
+    raise ValueError(f"unsupported scatter reduction {reduce}")
 
 __all__=["scatter"]

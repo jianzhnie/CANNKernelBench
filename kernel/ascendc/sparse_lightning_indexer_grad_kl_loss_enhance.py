@@ -5,9 +5,6 @@ from typing import Any
 
 import torch
 
-from ._composite import run_reference
-
-
 def sparse_lightning_indexer_grad_kl_loss_enhance(*args: Any, **kwargs: Any) -> Any:
     names = ("query", "key", "query_index", "key_index", "weights", "topk_index")
     values = [args[i] if len(args) > i else kwargs.get(name) for i, name in enumerate(names)]
@@ -40,14 +37,11 @@ def sparse_lightning_indexer_grad_kl_loss_enhance(*args: Any, **kwargs: Any) -> 
         and query.shape[1] % key.shape[1] == 0 and query_index.shape[1] % key.shape[1] == 0
         and topk_index.ndim == 3 and topk_index.shape[:2] == (query.shape[0], key.shape[1])
         and topk_index.shape[-1] <= 256 and one_length(q_lens, query.shape[0])
-        and one_length(k_lens, key.shape[0]) and query.numel() + key.numel() <= 2_000_000):
+        and one_length(k_lens, key.shape[0])):
         from .runtime import launch_sparse_lightning
         return launch_sparse_lightning(
             query, key, query_index, key_index, weights, topk_index, scale, sparse_mode
         )
-    from ..torch.sparse_lightning_indexer_grad_kl_loss_enhance import (
-        sparse_lightning_indexer_grad_kl_loss_enhance as reference,
-    )
-    return run_reference(reference, args, kwargs)
+    raise RuntimeError("Ascend C sparse_lightning_indexer_grad_kl_loss_enhance does not support this input shape or dtype")
 
 __all__=["sparse_lightning_indexer_grad_kl_loss_enhance"]

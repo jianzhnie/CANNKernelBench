@@ -11,8 +11,7 @@ def compressed_sparse_attention_core(*args: Any, **kwargs: Any) -> Any:
     sink = args[4] if len(args) > 4 else kwargs.get("attn_sink")
     query_start = args[5] if len(args) > 5 else kwargs.get("query_start", 0)
     scale = args[6] if len(args) > 6 else kwargs.get("scaleValue", -1.0)
-    if (query is not None and query.device.type == "npu" and query.dtype in (torch.float16, torch.bfloat16, torch.float32)
-        and query.numel() * (indices.shape[-1] + 128) <= 2_000_000):
+    if query is not None and query.device.type == "npu":
         from .runtime import launch_compressed_sparse
         actual_scale = float(scale) if float(scale) > 0 else query.shape[-1] ** -0.5
         return launch_compressed_sparse(query, compressed, window, indices, sink, int(query_start), actual_scale)

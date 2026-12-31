@@ -2,8 +2,6 @@
 from __future__ import annotations
 from typing import Any
 import torch
-from ._composite import run_reference
-
 def mla(*args: Any, **kwargs: Any) -> Any:
     q_nope = args[0] if args else kwargs.get("q_nope")
     q_rope = args[1] if len(args) > 1 else kwargs.get("q_rope")
@@ -20,7 +18,6 @@ def mla(*args: Any, **kwargs: Any) -> Any:
         dquery = q_nope.shape[-1] + q_rope.shape[-1]
         actual_scale = float(scale) if float(scale) > 0 else dquery ** -0.5
         return launch_mla(q_nope, q_rope, k_nope, k_rope, value, actual_scale, bool(causal), layout)
-    from ..torch.mla import mla as reference
-    return run_reference(reference, args, kwargs)
+    raise RuntimeError("Ascend C mla does not support this input shape or dtype")
 
 __all__=["mla"]

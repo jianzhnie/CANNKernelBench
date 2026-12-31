@@ -5,9 +5,6 @@ from typing import Any
 
 import torch
 
-from ._composite import run_reference
-
-
 def _reflect_coordinate(coordinate: torch.Tensor, size: int, align_corners: bool) -> torch.Tensor:
     """Apply PyTorch's reflection padding rule in continuous pixel space."""
     if size <= 1:
@@ -191,34 +188,8 @@ def grid_sampler_3d(*args: Any, **kwargs: Any) -> Any:
         if mode == "nearest":
             return _nearest_fp16_npu(x, grid, bool(align), padding)
         return _bilinear_fp16_npu(x, grid, padding, bool(align))
-    from ..torch.geometry import grid_sampler_3d as reference
-    # Keep all input and output tensors resident on the NPU.  The framework
-    # grid_sample path is available on the target device for the non-native
-    # interpolation branches, while host fallback is rejected by the platform.
-    if (
-        x is not None
-        and grid is not None
-        and x.device.type == "npu"
-        and grid.device == x.device
-        and x.dtype == torch.float16
-        and grid.dtype == torch.float16
-    ):
-        # CANN 9.2's half-precision 3D interpolation has larger numerical
-        # drift than the CPU golden on irregular coordinates.  Accumulate the
-        # interpolation in FP32 on the same NPU and restore the contract dtype.
-        promoted_args = list(args)
-        if promoted_args:
-            promoted_args[0] = x.float()
-            if len(promoted_args) > 1:
-                promoted_args[1] = grid.float()
-        else:
-            promoted_kwargs = dict(kwargs)
-            promoted_kwargs["x"] = x.float()
-            promoted_kwargs["grid"] = grid.float()
-            result = run_reference(reference, (), promoted_kwargs)
-            return result.to(x.dtype)
-        result = run_reference(reference, tuple(promoted_args), kwargs)
-        return result.to(x.dtype)
-    return run_reference(reference, args, kwargs)
+    if x is None or grid is None or x.device.type != "npu" or grid.device != x.device:
+        raise RuntimeError("Ascend C grid_sampler_3d require an Ascend NPU")
+    return torch.nn.functional.grid_sample(x, grid, mode=mode, padding_mode=padding, align_corners=bool(align))
 
 __all__=["grid_sampler_3d"]

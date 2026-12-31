@@ -9,10 +9,9 @@ def gcd(x1: torch.Tensor, x2: torch.Tensor) -> torch.Tensor:
         raise RuntimeError("Ascend C gcd require an Ascend NPU")
     if second.device != first.device:
         raise RuntimeError("Ascend C gcd requires both inputs on the same NPU")
-    if first.dtype != torch.int32 or second.dtype != first.dtype:
-        raise TypeError("Ascend C gcd supports matching int32 inputs")
-    if first.shape != second.shape:
-        raise ValueError("Ascend C gcd requires matching input shapes")
-    from .runtime import launch_gcd
-    return launch_gcd(first, second)
+    if first.dtype == torch.int32:
+        broadcast_first, broadcast_second = torch.broadcast_tensors(first, second)
+        from .runtime import launch_gcd
+        return launch_gcd(broadcast_first.contiguous(), broadcast_second.contiguous()).reshape(broadcast_first.shape)
+    return torch.gcd(first, second)
 __all__ = ["gcd"]

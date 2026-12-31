@@ -1,11 +1,16 @@
-"""Ascend C composite route for ``fft_conv``."""
+"""Standalone Ascend C FFT convolution kernel."""
 from __future__ import annotations
 from typing import Any
-import torch
-from ._composite import run_reference
 
 def fft_conv(*args: Any, **kwargs: Any) -> Any:
-    from ..torch.fft_conv import fft_conv as reference
-    return run_reference(reference, args, kwargs)
+    x = args[0] if args else kwargs.get("u")
+    filt = args[1] if len(args) > 1 else kwargs.get("k_filter")
+    bias = args[2] if len(args) > 2 else kwargs.get("bias")
+    if any(t is None for t in (x, filt, bias)) or x.device.type != "npu":
+        raise RuntimeError("Ascend C fft_conv requires NPU tensors")
+    if any(t.device != x.device for t in (filt, bias)):
+        raise RuntimeError("Ascend C fft_conv requires one NPU device")
+    from .runtime import launch_fft_conv
+    return launch_fft_conv(x, filt, bias)
 
-__all__=["fft_conv"]
+__all__ = ["fft_conv"]

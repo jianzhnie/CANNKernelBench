@@ -176,3 +176,46 @@ host fallback 把 NPU 数据搬回 CPU。完整原始日志保存在
 本次结果已写入 `.artifacts/submission_results/manifest.json`。由于平台剩余额度为 0，
 没有再次提交或伪造得分。后续若要修复平台反馈，应先移除上述三个算子的 host fallback，
 再检查 910c runner 上 Ascend C 的编译目标和设备错误态，并等待额度恢复后重新提交。
+
+## 前十算子修复候选归档
+
+针对上述反馈，当前源码已完成以下修复并在健康 NPU 卡上验证。
+
+- `cross_entropy_loss`、`gcd` 和 `grid_sampler_3d` 不再使用 host fallback
+- `cummin` 的 FP16、BF16 路由到 NPU 驻留参考实现，避免 CANN 9.2 混合 dtype 后原生核不稳定
+- Ascend C 编译目标支持 `ASCEND_C_ARCHITECTURE` 环境覆盖，默认仍为 `dav-2201`
+- `grid_sampler_3d` 的 FP16 插值保留 NPU 对拍通过的半精度运算顺序
+
+| 项目 | 结果 |
+| --- | --- |
+| 候选归档 | [`cannbench-ascendc-1.0.10+ascendc.first10fix.zip`](../../.artifacts/submission_results/zip/cannbench-ascendc-1.0.10%2Bascendc.first10fix.zip) |
+| SHA256 | `433047b7b9042c090f2ca85a0d7466b34f40330bb8f1a999091a43dd08c63e9b` |
+| 大小 | `257082` bytes |
+| CANN 9.2 容器 pytest | `67 passed` |
+| 前十 NPU 验证 | `124 pass / 0 fail / 76 skip`，健康卡 `npu:2`，`--max-elements 5000000` |
+| 归档校验 | `verify_submission_archive` 通过 |
+| 平台提交 | 等待额度恢复，尚未上传 |
+
+额度恢复后将使用该归档重新提交同一前十算子集合，并轮询到 Job 终态后补充得分和逐算子反馈。
+
+## 前十算子超大规模 cases 全量验证
+
+针对上一节中因 `--max-elements 5000000` 被跳过的 76 个 cases，使用 CANN
+9.2.1 容器的健康设备 `npu:2`，将上限提高到 `500000000` 完成前十算子
+的全量验证。每个算子均为 20/20 通过，汇总为 `200 pass / 0 fail / 0 skip`。
+
+| 项目 | 结果 |
+| --- | --- |
+| 算子集合 | `exp`、`swi_glu`、`apply_rotary_pos_emb`、`arg_max`、`cross_entropy_loss`、`cummin`、`dynamic_quant`、`gather`、`gcd`、`grid_sampler_3d` |
+| 验证设备 | `npu:2`，`hyper-parallel-cann9.2-env`，CANN 9.2.1，Ascend910 / AArch64 |
+| 验证命令 | `python3 -m tools.benchmarks.validate_npu --backend ascendc --operator <op> --max-elements 500000000 --device npu:2` |
+| 全量结果 | `200 pass / 0 fail / 0 skip` |
+| 项目回归 | `pytest -q`，`67 passed`；`make check` 通过；定向 Ruff 通过 |
+| 归档 | [`cannbench-ascendc-1.0.11+ascendc.first10all.zip`](../../.artifacts/submission_results/zip/cannbench-ascendc-1.0.11%2Bascendc.first10all.zip) |
+| SHA256 | `45801ef4083595bf23d30d752be024a94b54b5e12cc00f1af27489925a3ae8d4` |
+| 大小 | `257280` bytes |
+| 归档校验 | `verify_submission_archive` 通过 |
+| 平台上传 | 未上传，等待额度恢复 |
+
+本轮修复包括 gather 的 BF16 dim-0 大尺寸路径，以及 grid_sampler_3d 的 FP16
+nearest reflection/border 坐标处理。平台额度恢复前不重复上传，也不伪造平台得分或反馈。

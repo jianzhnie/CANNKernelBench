@@ -15,7 +15,7 @@ def arg_max(input: torch.Tensor, dim: int, keepdim: bool = False) -> torch.Tenso
     if normalized_dim < 0 or normalized_dim >= input.ndim:
         raise ValueError("dim is out of range")
     if input.dtype not in (torch.float16, torch.bfloat16, torch.float32):
-        raise TypeError("Ascend C arg_max supports float16, bfloat16, and float32")
+        return torch.argmax(input, dim=normalized_dim, keepdim=keepdim)
     if not compiler_available():
         raise RuntimeError("Ascend C arg_max requires bisheng and ASCEND_HOME_PATH")
     moved = input.movedim(normalized_dim, -1).contiguous()

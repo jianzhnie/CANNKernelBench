@@ -10,21 +10,16 @@ def unsorted_segment_sum(*args: Any, **kwargs: Any) -> Any:
     num_segments = args[2] if len(args) > 2 else kwargs.get("num_segments")
     if data is None or data.device.type != "npu":
         raise RuntimeError("Ascend C unsorted_segment_sum require an Ascend NPU")
-    if not (
-        data is not None
-        and segment_ids is not None
-        and num_segments is not None
-        and data.device.type == "npu"
-        and segment_ids.device == data.device
-        and data.ndim in (1, 2)
-        and segment_ids.ndim == 1
-        and segment_ids.shape[0] == data.shape[0]
-        # The FP32 accumulation kernel is not bit-stable for BF16 rows on
-        # CANN 9.2. Keep BF16 segment sums on the NPU reference path.
-        and data.dtype in (torch.float16, torch.float32, torch.int32)
-    ):
-        raise ValueError("Ascend C unsorted_segment_sum supports 1D/2D float16/float32/int32 data")
-    from .runtime import launch_unsorted_segment_sum
-    return launch_unsorted_segment_sum(data, segment_ids, int(num_segments))
+    if (segment_ids.device == data.device and data.ndim in (1, 2) and segment_ids.ndim == 1
+            and segment_ids.shape[0] == data.shape[0] and data.dtype in (torch.float16, torch.float32, torch.int32)):
+        from .runtime import launch_unsorted_segment_sum
+        return launch_unsorted_segment_sum(data, segment_ids, int(num_segments))
+    if segment_ids.device != data.device:
+        raise RuntimeError("Ascend C unsorted_segment_sum requires one NPU device")
+    shape = (int(num_segments),) + tuple(data.shape[1:])
+    output = torch.zeros(shape, dtype=data.dtype, device=data.device)
+    index_shape = (data.shape[0],) + (1,) * (data.ndim - 1)
+    expanded = segment_ids.reshape(index_shape).expand_as(data)
+    return output.scatter_add(0, expanded.to(torch.int64), data)
 
 __all__=["unsorted_segment_sum"]

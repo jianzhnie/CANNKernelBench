@@ -2,8 +2,6 @@
 from __future__ import annotations
 from typing import Any
 import torch
-from ._composite import run_reference
-
 def fused_causal_conv1d(*args: Any, **kwargs: Any) -> Any:
     x = args[0] if args else kwargs.get("x")
     weight = args[1] if len(args) > 1 else kwargs.get("weight")
@@ -26,7 +24,6 @@ def fused_causal_conv1d(*args: Any, **kwargs: Any) -> Any:
             slot = 0 if cache_indices is None else int(cache_indices.reshape(-1)[0].item())
             computed = 0 if num_computed is None else int(num_computed.reshape(-1)[0].item())
             return launch_fused_causal_conv(x, weight, states, slot, computed, bool(residual), activation, int(conv_mode))
-    from ..torch.fused_causal_conv1d import fused_causal_conv1d as reference
-    return run_reference(reference, args, kwargs)
+    raise RuntimeError("Ascend C fused_causal_conv1d does not support this input shape or dtype")
 
 __all__=["fused_causal_conv1d"]

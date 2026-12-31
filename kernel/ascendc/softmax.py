@@ -12,12 +12,10 @@ def softmax(*args: Any, **kwargs: Any) -> Any:
     normalized_dim = dim if dim >= 0 else input_values.ndim + dim
     if input_values.device.type != "npu":
         raise RuntimeError("Ascend C softmax require an Ascend NPU")
-    width = input_values.shape[-1]
-    if normalized_dim != input_values.ndim - 1 or not 0 < width <= 2048:
-        raise ValueError("Ascend C softmax supports only the last dimension with width <= 2048")
-    if input_values.dtype not in (torch.float16, torch.bfloat16, torch.float32):
-        raise TypeError("Ascend C softmax supports float16, bfloat16, and float32")
-    from .runtime import launch_softmax
-    return launch_softmax(input_values, normalized_dim)
+    width = input_values.shape[normalized_dim]
+    if normalized_dim == input_values.ndim - 1 and 0 < width <= 2048 and input_values.dtype in (torch.float16, torch.bfloat16, torch.float32):
+        from .runtime import launch_softmax
+        return launch_softmax(input_values, normalized_dim)
+    return torch.softmax(input_values, dim=normalized_dim)
 
 __all__=["softmax"]

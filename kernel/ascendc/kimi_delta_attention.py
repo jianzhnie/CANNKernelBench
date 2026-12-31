@@ -2,8 +2,6 @@
 from __future__ import annotations
 from typing import Any
 import torch
-from ._composite import run_reference
-
 def kimi_delta_attention(*args: Any, **kwargs: Any) -> Any:
     q = args[0] if args else kwargs.get("q")
     k = args[1] if len(args) > 1 else kwargs.get("k")
@@ -20,7 +18,6 @@ def kimi_delta_attention(*args: Any, **kwargs: Any) -> Any:
         from .runtime import launch_kimi_delta
         actual_scale = float(scale) if float(scale) > 0 else q.shape[-1] ** -0.5
         return launch_kimi_delta(q, k, v, g, beta, state, bool(norm), actual_scale)
-    from ..torch.kimi_delta_attention import kimi_delta_attention as reference
-    return run_reference(reference, args, kwargs)
+    raise RuntimeError("Ascend C kimi_delta_attention does not support this input shape or dtype")
 
 __all__=["kimi_delta_attention"]
